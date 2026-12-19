@@ -98,19 +98,21 @@ let lastHash = location.hash;
 function route() {
   if (!signedIn) return;
   // Leaving a course with unsaved changes (courseDirty is in admin-courses.js)
-  if (typeof courseDirty !== 'undefined' && courseDirty && location.hash !== lastHash && lastHash.startsWith('#courses/')) {
+  if (typeof courseDirty !== 'undefined' && courseDirty && location.hash !== lastHash && /^#courses\/[^/]+$/.test(lastHash)) {
     if (!confirm('This course has unsaved changes. Leave without saving?')) return history.replaceState(null, '', lastHash);
     courseDirty = false;
   }
   lastHash = location.hash;
-  const [section, id] = location.hash.slice(1).split('/');
+  const [section, id, sub, subId] = location.hash.slice(1).split('/');
   const view =
-    section === 'recordings' ? (id ? 'recording' : 'recordings') : section === 'courses' ? (id ? 'course' : 'courses') : section === 'settings' ? 'settings' : 'scripts';
-  for (const v of ['scripts', 'recordings', 'recording', 'courses', 'course', 'settings']) $('view-' + v).classList.toggle('hidden', v !== view);
+    section === 'recordings' ? (id ? 'recording' : 'recordings') : section === 'courses' ? (sub === 'exam' && subId ? 'exam' : id ? 'course' : 'courses') : section === 'settings' ? 'settings' : 'scripts';
+  for (const v of ['scripts', 'recordings', 'recording', 'courses', 'course', 'exam', 'settings']) $('view-' + v).classList.toggle('hidden', v !== view);
   if (view === 'courses') showCourses();
   if (view === 'course') openCourse(id);
+  if (view === 'exam') openExam(id, subId);
+  else clearTimeout(examReportPoll);
   document.querySelectorAll('.side nav a').forEach((a) => {
-    if (view === a.dataset.view || view + 's' === a.dataset.view) a.setAttribute('aria-current', 'page');
+    if (view === a.dataset.view || view + 's' === a.dataset.view || (view === 'exam' && a.dataset.view === 'courses')) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   });
   showSetup();

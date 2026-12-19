@@ -72,11 +72,11 @@ async function showList() {
         .map((c) => {
           const p = courseProgress(c.id);
           const done = Math.min(p.done.length, c.lessonCount);
-          const status = p.passed ? '<span class="badge ok">Passed ✓</span>' : done ? `<span class="badge">${done} of ${c.lessonCount} lessons done</span>` : '';
+          const status = p.passed || p.examPassed ? `<span class="badge ok">${p.examPassed ? 'Exam passed ✓' : 'Quiz passed ✓'}</span>` : done ? `<span class="badge">${done} of ${c.lessonCount} lessons done</span>` : '';
           return `<a class="course-card" href="#${esc(c.id)}">
             <h2>${esc(c.title)}</h2>
             ${c.description ? `<p>${esc(c.description)}</p>` : ''}
-            <p class="course-meta">${c.lessonCount} lesson${c.lessonCount === 1 ? '' : 's'}${c.questionCount ? ` · quiz with ${c.questionCount} question${c.questionCount === 1 ? '' : 's'}` : ''}</p>
+            <p class="course-meta">${c.lessonCount} lesson${c.lessonCount === 1 ? '' : 's'}${c.questionCount ? ` · quiz with ${c.questionCount} question${c.questionCount === 1 ? '' : 's'}` : ''}${c.hasExam ? ' · spoken exam' : ''}</p>
             ${status}
           </a>`;
         })
@@ -94,12 +94,13 @@ function showCourse(part) {
   if (!part) {
     const done = courseProgress(course.id).done;
     const next = lessons.find((l) => !done.includes(l.id));
-    part = next ? next.id : course.quiz.length ? 'quiz' : lessons[0]?.id;
+    part = next ? next.id : course.quiz.length && !courseProgress(course.id).passed ? 'quiz' : course.exam ? 'exam' : course.quiz.length ? 'quiz' : lessons[0]?.id;
     if (part) return history.replaceState(null, '', `#${course.id}/${part}`), showCourse(part);
   }
   renderNav(part);
-  for (const id of ['lesson', 'quiz', 'course-empty']) $(id).classList.add('hidden');
-  if (!lessons.length && !course.quiz.length) return $('course-empty').classList.remove('hidden');
+  for (const id of ['lesson', 'quiz', 'exam', 'course-empty']) $(id).classList.add('hidden');
+  if (!lessons.length && !course.quiz.length && !course.exam) return $('course-empty').classList.remove('hidden');
+  if (part === 'exam' && course.exam) return showExam();
   if (part === 'quiz' && course.quiz.length) return showQuiz();
   const index = Math.max(0, lessons.findIndex((l) => l.id === part));
   showLesson(index);
@@ -115,7 +116,8 @@ function renderNav(active) {
     `<li class="${state}${current ? ' current' : ''}"><a href="${href}"${current ? ' aria-current="step"' : ''}><span class="dot" aria-hidden="true"></span>${label}</a></li>`;
   $('lesson-nav').innerHTML =
     course.lessons.map((l, i) => item(`#${course.id}/${l.id}`, `${i + 1}. ${esc(l.title)}`, p.done.includes(l.id) ? 'done' : '', l.id === active)).join('') +
-    (course.quiz.length ? item(`#${course.id}/quiz`, 'Quiz', p.passed ? 'done' : '', active === 'quiz') : '');
+    (course.quiz.length ? item(`#${course.id}/quiz`, 'Quiz', p.passed ? 'done' : '', active === 'quiz') : '') +
+    (course.exam ? item(`#${course.id}/exam`, 'Spoken exam', p.examPassed ? 'done' : '', active === 'exam') : '');
 }
 
 // ---------- lessons ----------
@@ -160,12 +162,13 @@ function showLesson(index) {
   $('lesson-body').innerHTML = renderBody(lesson.body || '');
   const last = index === course.lessons.length - 1;
   $('btn-prev').disabled = index === 0;
-  $('btn-next').textContent = last ? (course.quiz.length ? 'Done, go to the quiz' : 'Finish course') : 'Done, next lesson';
+  $('btn-next').textContent = last ? (course.quiz.length ? 'Done, go to the quiz' : course.exam ? 'Done, go to the exam' : 'Finish course') : 'Done, next lesson';
   $('btn-prev').onclick = () => (location.hash = `${course.id}/${course.lessons[index - 1].id}`);
   $('btn-next').onclick = () => {
     updateCourseProgress(course.id, (p) => ({ done: [...new Set([...p.done, lesson.id])] }));
     if (!last) location.hash = `${course.id}/${course.lessons[index + 1].id}`;
     else if (course.quiz.length) location.hash = `${course.id}/quiz`;
+    else if (course.exam) location.hash = `${course.id}/exam`;
     else location.hash = '';
   };
   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -251,7 +254,7 @@ function showResult(r) {
       .join('')}</ol>
     <div class="lesson-foot">
       <a class="btn" href="#">All courses</a>
-      ${r.passed ? '<a class="btn btn-ink" href="/">Record a script</a>' : '<button class="btn btn-ink" onclick="showQuiz()">Try again</button>'}
+      ${r.passed ? (course.exam ? `<a class="btn btn-ink" href="#${course.id}/exam">Go to the spoken exam</a>` : '<a class="btn btn-ink" href="/">Record a script</a>') : '<button class="btn btn-ink" onclick="showQuiz()">Try again</button>'}
     </div>`;
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }

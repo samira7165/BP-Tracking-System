@@ -9,10 +9,17 @@ import { LESSON_DIR, ensureDirs } from '../common/paths';
 import { AdminCoursesController, CoursesController } from './courses.controller';
 import { CoursesService } from './courses.service';
 import { CoursesStore } from './courses.store';
+import { AdminExamController, ExamController } from './exam.controller';
+import { ExamService } from './exam.service';
+import { ExamStore } from './exam.store';
+import { SettingsModule } from '../settings/settings.module';
+import { AudioExtractorService } from '../transcription/audio-extractor.service';
+import { TranscriptionService } from '../transcription/transcription.service';
 
 @Module({
   imports: [
     AdminModule,
+    SettingsModule,
     MulterModule.registerAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService) => {
@@ -35,7 +42,7 @@ import { CoursesStore } from './courses.store';
       },
     }),
   ],
-  controllers: [CoursesController, AdminCoursesController],
-  providers: [CoursesStore, CoursesService],
+  controllers: [CoursesController, AdminCoursesController, ExamController, AdminExamController],
+  providers: [CoursesStore, CoursesService, ExamStore, ExamService, AudioExtractorService, TranscriptionService],
 })
 export class CoursesModule {}

@@ -22,13 +22,14 @@ async function showCourses() {
   $('btn-new-course').classList.toggle('hidden', !list.length);
   $('courses').innerHTML = list.length
     ? `<table>
-        <thead><tr><th>Course</th><th>Lessons</th><th>Quiz</th><th>Passed</th><th>Brand promoters</th><th><span class="sr">Actions</span></th></tr></thead>
+        <thead><tr><th>Course</th><th>Lessons</th><th>Quiz</th><th>Exam</th><th>Passed</th><th>Brand promoters</th><th><span class="sr">Actions</span></th></tr></thead>
         <tbody>${list
           .map(
             (c) => `<tr>
               <td class="cell-main"><a class="row-title" href="#courses/${c.id}">${esc(c.title)}</a><span class="excerpt">${esc(c.description || 'No description')}</span></td>
               <td data-l="Lessons" class="num">${c.lessonCount}</td>
               <td data-l="Quiz" class="num">${c.questionCount ? `${c.questionCount} question${c.questionCount === 1 ? '' : 's'}` : '–'}</td>
+              <td data-l="Exam">${c.hasExam ? 'Spoken exam' : '–'}</td>
               <td data-l="Passed" class="num">${c.passedBps} BP${c.passedBps === 1 ? '' : 's'} <span class="result busy">(${c.attempts} tr${c.attempts === 1 ? 'y' : 'ies'})</span></td>
               <td data-l="Brand promoters"><span class="state ${c.active ? 'on' : ''}">${c.active ? 'Shown' : 'Hidden'}</span></td>
               <td class="cell-actions">
@@ -69,7 +70,8 @@ window.deleteCourse = async (id) => {
 async function openCourse(id) {
   $('course-editor').innerHTML = '<p class="empty">Loading…</p>';
   try {
-    const [course, attempts] = await Promise.all([api(`${ADMIN_COURSES}/${id}`), api(`${ADMIN_COURSES}/${id}/attempts`)]);
+    const [course, attempts, exams] = await Promise.all([api(`${ADMIN_COURSES}/${id}`), api(`${ADMIN_COURSES}/${id}/attempts`), api(`${ADMIN_COURSES}/${id}/exams`)]);
+    course._exams = exams;
     editingCourse = course;
     courseDirty = false;
     renderEditor(attempts);
@@ -90,6 +92,7 @@ function readEditor() {
   c.description = $('ce-description').value;
   c.passMark = Number($('ce-pass').value);
   c.active = $('ce-active').checked;
+  readExam(c);
   document.querySelectorAll('[data-lesson]').forEach((el) => {
     const l = c.lessons[Number(el.dataset.lesson)];
     l.title = el.querySelector('[data-f=title]').value;
@@ -123,7 +126,7 @@ function renderEditor(attempts) {
 
   $('course-editor').innerHTML = `
     <div class="view-head">
-      <div><h1>${esc(c.title || 'Untitled course')}</h1><p class="view-sub">${c.lessons.length} lesson${c.lessons.length === 1 ? '' : 's'}, ${c.quiz.length} quiz question${c.quiz.length === 1 ? '' : 's'}</p></div>
+      <div><h1>${esc(c.title || 'Untitled course')}</h1><p class="view-sub">${c.lessons.length} lesson${c.lessons.length === 1 ? '' : 's'}, ${c.quiz.length} quiz question${c.quiz.length === 1 ? '' : 's'}${c.exam?.enabled ? ', spoken exam' : ''}</p></div>
       <a class="btn" href="/learn#${c.id}" target="_blank">Preview as brand promoter</a>
     </div>
 
@@ -201,6 +204,8 @@ function renderEditor(attempts) {
       }
     </section>
 
+    ${examPanel(c, c._exams)}
+
     <section class="panel danger-zone">
       <div class="panel-head"><h2>Delete course</h2><button type="button" class="btn btn-danger" onclick="deleteCourse('${c.id}')">Delete course</button></div>
     </section>
@@ -247,9 +252,10 @@ window.saveCourse = async () => {
         active: c.active,
         lessons: c.lessons.map((l) => ({ id: l.id, title: l.title, body: l.body, youtube: youtubeLink(l) })),
         quiz: c.quiz,
+        exam: c.exam,
       },
     });
-    editingCourse = { ...saved, _attempts: c._attempts };
+    editingCourse = { ...saved, _attempts: c._attempts, _exams: c._exams };
     courseDirty = false;
     renderEditor();
     toast('Course saved');
@@ -278,7 +284,7 @@ window.uploadLessonVideo = async (lessonId, input) => {
       body = JSON.parse(xhr.responseText);
     } catch {}
     if (xhr.status >= 300) return toast(xhr.status === 413 ? 'This video is too big.' : errorText(body, 'The upload did not work.'), true);
-    editingCourse = { ...body, _attempts: editingCourse._attempts };
+    editingCourse = { ...body, _attempts: editingCourse._attempts, _exams: editingCourse._exams };
     courseDirty = false;
     renderEditor();
     toast('Video added');
@@ -291,7 +297,7 @@ window.removeLessonVideo = async (lessonId) => {
   if (!(await confirmAction('Remove this video?', 'The video file is deleted.', 'Remove'))) return;
   if (courseDirty && !(await saveCourse())) return;
   try {
-    editingCourse = { ...(await api(`${ADMIN_COURSES}/${editingCourse.id}/lessons/${lessonId}/video`, { method: 'DELETE' })), _attempts: editingCourse._attempts };
+    editingCourse = { ...(await api(`${ADMIN_COURSES}/${editingCourse.id}/lessons/${lessonId}/video`, { method: 'DELETE' })), _attempts: editingCourse._attempts, _exams: editingCourse._exams };
     renderEditor();
     toast('Video removed');
   } catch (err) {

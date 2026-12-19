@@ -4,7 +4,9 @@ import { unlink } from 'fs/promises';
 import { basename, join } from 'path';
 import { LESSON_DIR } from '../common/paths';
 import { Attempt, Course, Lesson, Question } from './course.types';
-import { CoursesStore } from './courses.store';
+import { CoursesStore, NO_EXAM } from './courses.store';
+import { ExamConfig } from './exam.types';
+import { ExamService } from './exam.service';
 
 /** Room is left for the rest of the query under MySQL's 1 MB default. Bangla text takes 3 bytes a letter. */
 const MAX_COURSE_BYTES = 900 * 1024;
@@ -18,13 +20,17 @@ export interface CourseInput {
   passMark?: unknown;
   lessons?: unknown;
   quiz?: unknown;
+  exam?: unknown;
 }
 
 @Injectable()
 export class CoursesService {
   private readonly logger = new Logger(CoursesService.name);
 
-  constructor(private readonly store: CoursesStore) {}
+  constructor(
+    private readonly store: CoursesStore,
+    private readonly exams: ExamService,
+  ) {}
 
   async list() {
     const [courses, counts] = await Promise.all([this.store.all(), this.store.attemptCounts()]);
@@ -35,6 +41,7 @@ export class CoursesService {
       active: c.active,
       lessonCount: c.lessons.length,
       questionCount: c.quiz.length,
+      hasExam: c.exam.enabled,
       attempts: counts.get(c.id)?.attempts ?? 0,
       passedBps: counts.get(c.id)?.passedBps ?? 0,
       updatedAt: c.updatedAt,
@@ -57,6 +64,7 @@ export class CoursesService {
       passMark: 70,
       lessons: [],
       quiz: [],
+      exam: { ...NO_EXAM },
       createdAt: now,
       updatedAt: now,
     };
@@ -107,6 +115,7 @@ export class CoursesService {
       passMark,
       lessons,
       quiz,
+      exam: input.exam === undefined ? old.exam : examConfig(input.exam),
       updatedAt: new Date().toISOString(),
     };
     await this.store.update(course);
@@ -117,6 +126,7 @@ export class CoursesService {
 
   async remove(id: string) {
     const course = await this.get(id);
+    await this.exams.removeFilesOfCourse(id);
     await this.store.remove(id);
     for (const l of course.lessons) if (l.video) await removeFile(l.video.file);
   }
@@ -167,7 +177,7 @@ export class CoursesService {
   async listActive() {
     return (await this.store.all())
       .filter((c) => c.active)
-      .map((c) => ({ id: c.id, title: c.title, description: c.description, lessonCount: c.lessons.length, questionCount: c.quiz.length, passMark: c.passMark, updatedAt: c.updatedAt }));
+      .map((c) => ({ id: c.id, title: c.title, description: c.description, lessonCount: c.lessons.length, questionCount: c.quiz.length, hasExam: c.exam.enabled, passMark: c.passMark, updatedAt: c.updatedAt }));
   }
 
   /** The course for learning. The right answers are not included. */
@@ -188,6 +198,7 @@ export class CoursesService {
         videoUrl: l.video ? `/api/courses/${c.id}/lessons/${l.id}/video` : undefined,
       })),
       quiz: c.quiz.map((q) => ({ question: q.question, options: q.options })),
+      exam: c.exam.enabled ? { task: c.exam.task, points: c.exam.points, passMark: c.exam.passMark, showResults: c.exam.showResults } : undefined,
     };
   }
 
@@ -232,6 +243,17 @@ export class CoursesService {
     await this.get(id);
     return this.store.attempts(id);
   }
+}
+
+function examConfig(value: unknown): ExamConfig {
+  const e = (value ?? {}) as Record<string, unknown>;
+  const enabled = e.enabled === true;
+  const task = text(e.task ?? '', 'exam task', 2000, enabled);
+  const points = list(e.points, 'exam points', 20).map((p, i) => text(p, `exam point ${i + 1}`, 300, true));
+  const passMark = e.passMark === undefined ? 70 : Number(e.passMark);
+  if (!Number.isInteger(passMark) || passMark < 1 || passMark > 100) throw new BadRequestException('The exam pass mark must be a whole number from 1 to 100.');
+  const language = typeof e.language === 'string' && ['en', 'bn'].includes(e.language) ? e.language : undefined;
+  return { enabled, task, points, passMark, showResults: e.showResults !== false, language };
 }
 
 function text(value: unknown, what: string, max: number, required = false): string {

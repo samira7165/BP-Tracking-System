@@ -1,3 +1,5 @@
+import { ExamConfig } from './exam.types';
+
 export interface LessonVideo {
   file: string;
   mime: string;
@@ -32,6 +34,8 @@ export interface Course {
   passMark: number;
   lessons: Lesson[];
   quiz: Question[];
+  /** Spoken exam checked by AI */
+  exam: ExamConfig;
   createdAt: string;
   updatedAt: string;
 }

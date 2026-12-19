@@ -12,7 +12,7 @@ import { ScriptsService } from '../scripts/scripts.service';
 import { AudioExtractorService } from '../transcription/audio-extractor.service';
 import { TranscriptionService } from '../transcription/transcription.service';
 import { CreateRecordingDto } from './dto/create-recording.dto';
-import { ProcessingQueue } from './processing-queue';
+import { JobQueue } from '../common/job-queue';
 import { Recording } from './recording.types';
 import { RecordingsStore } from './recordings.store';
 
@@ -23,17 +23,19 @@ const RECOVER_EVERY_MS = 30 * 1000;
 export class RecordingsService implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly logger = new Logger(RecordingsService.name);
   /** Takes go to the AI one by one, in the order they arrived. */
-  private readonly queue = new ProcessingQueue((id) => this.process(id));
   private recoverTimer?: NodeJS.Timeout;
 
   constructor(
     private readonly store: RecordingsStore,
+    private readonly jobs: JobQueue,
     private readonly scripts: ScriptsService,
     private readonly audio: AudioExtractorService,
     private readonly transcription: TranscriptionService,
     private readonly analysis: AnalysisService,
     private readonly appearance: AppearanceService,
-  ) {}
+  ) {
+    this.jobs.register('recording', (id) => this.process(id));
+  }
 
   async onApplicationBootstrap() {
     await this.recover();
@@ -48,14 +50,14 @@ export class RecordingsService implements OnApplicationBootstrap, OnModuleDestro
   private async recover() {
     try {
       // Looked up first: one that finishes while we ask the database must not be added again
-      const known = new Set(this.queue.ids());
-      const lost = (await this.store.unfinished()).filter((r) => !known.has(r.id) && !this.queue.has(r.id));
+      const known = new Set(this.jobs.ids('recording'));
+      const lost = (await this.store.unfinished()).filter((r) => !known.has(r.id) && !this.jobs.has('recording', r.id));
       for (const rec of lost) {
         if (rec.attempts >= MAX_ATTEMPTS) {
           await this.store.update(rec.id, { status: 'failed', error: 'The server stopped several times while checking this recording. Press Re-run to try again.' });
         } else {
           await this.store.update(rec.id, { status: 'queued' });
-          this.queue.add(rec.id);
+          this.jobs.add('recording', rec.id);
         }
       }
       if (lost.length) this.logger.log(`Continuing with ${lost.length} unfinished recording(s)`);
@@ -104,7 +106,7 @@ export class RecordingsService implements OnApplicationBootstrap, OnModuleDestro
     this.logger.log(`Saved video ${rec.id} (${(file.size / 1024 / 1024).toFixed(1)} MB)`);
 
     // The client polls for its place in line and the result.
-    this.queue.add(rec.id);
+    this.jobs.add('recording', rec.id);
     return rec;
   }
 
@@ -121,7 +123,7 @@ export class RecordingsService implements OnApplicationBootstrap, OnModuleDestro
   }
 
   async list() {
-    return (await this.store.list()).map((r) => ({ ...r, queue: this.queue.position(r.id) ?? undefined }));
+    return (await this.store.list()).map((r) => ({ ...r, queue: this.jobs.position('recording', r.id) ?? undefined }));
   }
 
   async get(id: string): Promise<Recording> {
@@ -132,7 +134,7 @@ export class RecordingsService implements OnApplicationBootstrap, OnModuleDestro
 
   async reprocess(id: string) {
     const rec = await this.get(id);
-    if (this.queue.has(id)) return rec; // already waiting or being checked
+    if (this.jobs.has('recording', id)) return rec; // already waiting or being checked
     await this.store.update(id, {
       status: 'queued',
       queuedAt: new Date().toISOString(),
@@ -142,13 +144,13 @@ export class RecordingsService implements OnApplicationBootstrap, OnModuleDestro
       report: undefined,
       transcript: undefined,
     });
-    this.queue.add(id);
+    this.jobs.add('recording', id);
     return this.get(id);
   }
 
   async remove(id: string) {
     const rec = await this.get(id);
-    this.queue.remove(id);
+    this.jobs.remove('recording', id);
     await unlink(rec.video.path).catch(() => undefined);
     for (const n of [1, 2, 3]) await unlink(this.snapshotPath(id, n)).catch(() => undefined);
     await this.store.remove(id);
@@ -216,7 +218,7 @@ export class RecordingsService implements OnApplicationBootstrap, OnModuleDestro
     const { video, attempts: _attempts, ...rest } = rec;
     return {
       ...rest,
-      queue: this.queue.position(rec.id) ?? undefined,
+      queue: this.jobs.position('recording', rec.id) ?? undefined,
       videoUrl: `/api/admin/recordings/${rec.id}/video`,
       video: { mimeType: video.mimeType, sizeBytes: video.sizeBytes, originalName: video.originalName },
     };
