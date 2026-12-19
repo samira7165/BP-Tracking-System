@@ -62,10 +62,10 @@ ins { text-decoration: none; background: var(--mark); color: var(--ink); padding
 
 .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .field label { font-size: .9rem; font-weight: 500; color: var(--ink-2); }
-input:not([type=checkbox]):not([type=file]), select, textarea { font: inherit; color: inherit; width: 100%; min-height: 46px; padding: 7px 14px 5px; transition: border-color .15s, box-shadow .15s; background-color: var(--paper); border: 1px solid #b9bec3; border-radius: var(--r); }
+input:not([type=checkbox]):not([type=radio]):not([type=file]), select, textarea { font: inherit; color: inherit; width: 100%; min-height: 46px; padding: 7px 14px 5px; transition: border-color .15s, box-shadow .15s; background-color: var(--paper); border: 1px solid #b9bec3; border-radius: var(--r); }
 select { appearance: none; padding-right: 36px; text-overflow: ellipsis; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%2317191c' stroke-width='1.8'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 13px center; }
 select:disabled { color: var(--ink-2); background-color: var(--bg); }
-input:not([type=checkbox]):hover, select:not(:disabled):hover, textarea:hover { border-color: var(--ink-2); }
+input:not([type=checkbox]):not([type=radio]):hover, select:not(:disabled):hover, textarea:hover { border-color: var(--ink-2); }
 input:focus, select:focus, textarea:focus { outline: none; border-color: var(--ink) !important; box-shadow: 0 0 0 3px var(--mark); }
 .check input:focus-visible { outline: 2px solid var(--ink); box-shadow: none; }
 /* Chrome paints autofilled fields blue */
