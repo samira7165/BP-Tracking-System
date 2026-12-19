@@ -10,7 +10,7 @@ export class ScriptsController {
 
   @Get()
   async list() {
-    return (await this.scripts.active()).map(({ id, title, text, keywords, updatedAt }) => ({ id, title, text, keywords, updatedAt }));
+    return (await this.scripts.active()).map(({ id, title, text, language, keywords, keyPoints, updatedAt }) => ({ id, title, text, language, keywords, keyPoints: keyPoints ?? [], updatedAt }));
   }
 }
 

@@ -1,0 +1,564 @@
+// Admin: standalone exams (editor, attempts, review page, review queue) and the dashboard.
+// Uses api(), toast(), confirmAction(), $, esc(), fmtDate(), fmtTime() and icon() from admin.js / report.js.
+const T_API = '/api/admin';
+const T_TYPES = { mcq: 'Multiple choice', written: 'Written', video: 'Video' };
+const T_SKILLS = { accuracy: 'Accuracy', vocabulary: 'Vocabulary', talkingStyle: 'Talking style', presentation: 'Presentation' };
+const T_STATUS = { in_progress: 'Not sent yet', grading: 'Being marked', needs_review: 'Needs review', done: 'Marked' };
+const A_STATUS = { pending: 'Not answered', queued: 'Waiting for the AI', processing: 'The AI is marking…', done: 'Marked', needs_review: 'Needs review' };
+const T_RATING = { good: 'Good', fair: 'Fair', poor: 'Poor' };
+const T_PRESENT = { eyeContact: 'Eye contact', posture: 'Posture', expression: 'Expression', grooming: 'Grooming' };
+let testDirty = false;
+let editingTest = null;
+let tRegions = null;
+let testList = [];
+let submissionPoll = null;
+
+const pctText = (n) => (n === undefined || n === null ? '–' : `${Math.round(n * 10) / 10}%`);
+const tId = () => (crypto.randomUUID ? crypto.randomUUID() : 'q' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10));
+
+async function regionsList() {
+  tRegions ||= await api('/api/regions').catch(() => ({}));
+  return tRegions;
+}
+
+function fillSelect(id, entries, first) {
+  const el = $(id);
+  const keep = el.value;
+  el.innerHTML = `<option value="">${first}</option>` + entries.map(([v, label]) => `<option value="${esc(v)}">${esc(label)}</option>`).join('');
+  if ([...el.options].some((o) => o.value === keep)) el.value = keep;
+}
+
+async function loadTestOptions() {
+  testList = await api(`${T_API}/tests`);
+  $('count-tests').textContent = testList.length || '';
+  const regions = Object.keys(await regionsList()).map((d) => [d, d]);
+  for (const id of ['dash-test', 'sub-test']) fillSelect(id, testList.map((t) => [t.id, t.title]), 'All exams');
+  for (const id of ['dash-division', 'sub-division']) fillSelect(id, regions, 'All divisions');
+}
+
+async function updateReviewCount() {
+  const list = await api(`${T_API}/test-answers/review`).catch(() => null);
+  if (list) $('count-review').textContent = list.length || '';
+  return list;
+}
+
+/** Called by route() in admin.js on every navigation. */
+function routeTests(view, id) {
+  clearTimeout(submissionPoll);
+  if (view !== 'submission') $('submission').innerHTML = ''; // stops a playing video
+  if (view === 'stats') loadStats();
+  if (view === 'tests') showTests();
+  if (view === 'test') openTest(id);
+  if (view === 'submission') openSubmission(id);
+  if (view === 'review') showReview();
+  if (signedIn && view !== 'review') updateReviewCount();
+}
+
+// ---------- dashboard ----------
+$('dash-division').onchange = $('dash-test').onchange = () => loadStats();
+
+async function loadStats() {
+  const el = $('stats');
+  try {
+    if (!testList.length) await loadTestOptions();
+    const q = new URLSearchParams({ division: $('dash-division').value, testId: $('dash-test').value });
+    const d = await api(`${T_API}/dashboard?${q}`);
+    if (location.hash !== '#dashboard') return;
+    el.innerHTML = statsHtml(d);
+  } catch (e) {
+    el.innerHTML = `<p class="empty">Could not load the dashboard: ${esc(e.message)}</p>`;
+  }
+}
+
+function statsHtml(d) {
+  const t = d.totals;
+  const tile = (label, value, note = '', cls = '') => `<div class="tile ${cls}"><dt>${label}</dt><dd>${value}</dd>${note ? `<p>${note}</p>` : ''}</div>`;
+  const tiles = `<dl class="tiles">
+    ${tile('Marked attempts', t.attempts, `${t.promoters} brand promoter${t.promoters === 1 ? '' : 's'}`)}
+    ${tile('Average score', pctText(t.averagePercent))}
+    ${tile('Pass rate', pctText(t.passRate), 'of marked attempts')}
+    ${tile('Being marked', t.grading, t.inProgress ? `${t.inProgress} not sent yet` : '')}
+    ${tile('Needs review', t.needsReview, t.reviewAnswers ? `<a href="#review">${t.reviewAnswers} answer${t.reviewAnswers === 1 ? '' : 's'} to check</a>` : '', t.needsReview ? 'tile-warn' : '')}
+  </dl>`;
+  if (!t.attempts && !t.grading && !t.needsReview) {
+    return `${tiles}<p class="empty"><b>No marked exams yet.</b><br />Numbers appear here once brand promoters send exams. <a href="#tests/new">Make an exam</a></p>`;
+  }
+  const maxBucket = Math.max(1, ...d.distribution.map((b) => b.count));
+  const bars = `<div class="bars" role="img" aria-label="How many brand promoters scored in each range">${d.distribution
+    .map((b) => `<div class="bar" title="${b.from}–${b.to}%: ${b.count}"><span class="bar-n">${b.count || ''}</span><i style="height:${(b.count / maxBucket) * 100}%"></i><small>${b.from}</small></div>`)
+    .join('')}</div>`;
+  const exams = d.exams.length
+    ? `<table class="results"><thead><tr><th>Exam</th><th class="num">Attempts</th><th class="num">Promoters</th><th class="num">Average</th><th class="num">Pass rate</th><th class="num">Passed</th></tr></thead><tbody>${d.exams
+        .map((e) => `<tr><td class="cell-main"><b>${esc(e.title)}</b></td><td class="num">${e.attempts}</td><td class="num">${e.promoters}</td><td class="num">${pctText(e.averagePercent)}</td><td class="num">${passRateBar(e.passRate)}</td><td class="num">${e.passedPromoters}</td></tr>`)
+        .join('')}</tbody></table>`
+    : '<p class="empty slim">Nothing marked yet.</p>';
+  const leaders = d.leaderboard.length
+    ? `<ol class="leaders">${d.leaderboard
+        .map((l) => `<li><span class="rank">${l.rank}</span><span class="who"><b>${esc(l.bpName)}</b><small>${esc(l.district)}, ${esc(l.division)} · ${l.passed}/${l.exams} passed</small></span><b class="num">${pctText(l.percent)}</b></li>`)
+        .join('')}</ol>`
+    : '<p class="empty slim">Nobody yet.</p>';
+  const risk = d.atRisk.length
+    ? `<ul class="risk">${d.atRisk
+        .map((r) => `<li><div><b>${esc(r.bpName)}</b> <small class="muted">${esc(r.district)}, ${esc(r.division)} · ${esc(r.testTitle)} · ${r.attempts} attempt${r.attempts === 1 ? '' : 's'}, last ${pctText(r.lastPercent)}</small></div><ul>${r.reasons.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></li>`)
+        .join('')}</ul>`
+    : '<p class="empty slim">Nobody is at risk right now.</p>';
+  const skills = d.divisions.length
+    ? `<table class="results skills-table"><thead><tr><th>Division</th>${Object.values(T_SKILLS).map((s) => `<th class="num">${s}</th>`).join('')}<th class="num">Average</th></tr></thead><tbody>${d.divisions
+        .map((r) => `<tr><td class="cell-main"><b>${esc(r.division)}</b><small class="muted"> · ${r.answers} video answer${r.answers === 1 ? '' : 's'}</small></td>${Object.keys(T_SKILLS)
+          .map((k) => `<td class="num ${r.weakest === k ? 'weak' : ''}" ${r.weakest === k ? 'title="Weakest skill"' : ''}>${Math.round(r[k])}</td>`)
+          .join('')}<td class="num">${pctText(r.averagePercent)}</td></tr>`)
+        .join('')}</tbody></table><p class="muted small">Average skill scores out of 100 from video answers. The weakest skill per division is marked.</p>`
+    : '<p class="empty slim">No video answers marked yet.</p>';
+  const activity = d.activity.length
+    ? `<ul class="activity">${d.activity
+        .map((a) => `<li><a href="#submissions/${esc(a.id)}"><b>${esc(a.bpName)}</b> <span class="muted">${esc(a.district)}</span></a><span>${esc(a.testTitle)}</span><span>${statusBadge(a)}</span><time class="muted">${fmtDate(a.at)}</time></li>`)
+        .join('')}</ul>`
+    : '<p class="empty slim">Nothing yet.</p>';
+  return `${tiles}
+    <div class="dash-grid">
+      <section class="panel dash-wide"><div class="panel-head"><h2>Exams</h2></div>${exams}</section>
+      <section class="panel"><div class="panel-head"><h2>Leaderboard</h2><p class="key-status">Best score per exam, averaged</p></div>${leaders}</section>
+      <section class="panel"><div class="panel-head"><h2>At risk</h2><p class="key-status">${d.atRisk.length || ''}</p></div><p class="panel-text">Failed twice in a row, dropped 20 points or more, or average below the pass mark, and not passed yet.</p>${risk}</section>
+      <section class="panel"><div class="panel-head"><h2>Score spread</h2><p class="key-status">Best score per promoter and exam</p></div>${bars}</section>
+      <section class="panel"><div class="panel-head"><h2>Recent activity</h2></div>${activity}</section>
+      <section class="panel dash-wide"><div class="panel-head"><h2>Skills by division</h2></div>${skills}</section>
+    </div>`;
+}
+
+const passRateBar = (p) => `<span class="result ${p >= 70 ? 'MATCHED' : p >= 40 ? 'PARTIALLY_MATCHED' : 'NOT_MATCHED'}">${pctText(p)}</span>`;
+
+function statusBadge(s) {
+  if (s.status === 'done') return `<span class="result ${s.passed ? 'MATCHED' : 'NOT_MATCHED'}"><b>${pctText(s.percent)}</b> ${s.passed ? 'Passed' : 'Not passed'}</span>`;
+  if (s.status === 'needs_review') return '<span class="result needs">Needs review</span>';
+  if (s.status === 'grading') return '<span class="result checking">Being marked…</span>';
+  return '<span class="result busy">Not sent yet</span>';
+}
+
+// ---------- exams and attempts ----------
+let subSearchTimer = null;
+$('sub-search').oninput = () => {
+  clearTimeout(subSearchTimer);
+  subSearchTimer = setTimeout(loadSubmissions, 300);
+};
+$('sub-test').onchange = $('sub-division').onchange = $('sub-status').onchange = () => loadSubmissions();
+
+async function showTests() {
+  const el = $('tests');
+  try {
+    await loadTestOptions();
+  } catch (e) {
+    el.innerHTML = `<p class="empty">Could not load the exams: ${esc(e.message)}</p>`;
+    return;
+  }
+  const active = testList.filter((t) => t.active).length;
+  $('tests-summary').textContent = testList.length ? `${testList.length} exam${testList.length === 1 ? '' : 's'}, ${active} open to brand promoters` : '';
+  el.innerHTML = testList.length
+    ? `<table><thead><tr><th>Exam</th><th>Questions</th><th class="num">Pass mark</th><th class="num">Attempts</th><th>State</th><th><span class="sr">Actions</span></th></tr></thead><tbody>${testList
+        .map((t) => {
+          const parts = Object.entries(t.types).filter(([, n]) => n).map(([k, n]) => `${n} ${T_TYPES[k].toLowerCase()}`).join(', ');
+          return `<tr><td class="cell-main"><a class="row-title" href="#tests/${esc(t.id)}">${esc(t.title)}</a><span class="excerpt">${esc(t.description || '')}</span></td>
+            <td>${t.questionCount ? `${t.questionCount} · <span class="muted">${parts}</span>` : '<span class="muted">None yet</span>'}</td>
+            <td class="num">${t.passMark}%</td><td class="num">${t.attempts}</td>
+            <td><span class="state ${t.active ? 'on' : ''}">${t.active ? 'Open' : 'Closed'}</span></td>
+            <td class="cell-actions"><a class="link" href="#tests/${esc(t.id)}">Edit</a></td></tr>`;
+        })
+        .join('')}</tbody></table>`
+    : '<p class="empty"><b>No exams yet.</b><br />Make one with multiple-choice, written and video questions.<br /><a class="btn btn-ink" href="#tests/new">New exam</a></p>';
+  loadSubmissions();
+}
+
+async function loadSubmissions() {
+  const el = $('submissions');
+  const q = new URLSearchParams({ testId: $('sub-test').value, division: $('sub-division').value, status: $('sub-status').value, search: $('sub-search').value.trim() });
+  try {
+    const list = await api(`${T_API}/test-submissions?${q}`);
+    el.innerHTML = list.length
+      ? `<table><thead><tr><th>Brand promoter</th><th>Exam</th><th>Result</th><th>When</th><th><span class="sr">Actions</span></th></tr></thead><tbody>${list
+          .map((s) => `<tr><td class="cell-main"><a class="row-title" href="#submissions/${esc(s.id)}">${esc(s.bpName)}</a><span class="excerpt">${esc(s.district)}, ${esc(s.division)}</span></td>
+            <td>${esc(s.testTitle)} <span class="muted">· attempt ${s.attemptNo}</span></td><td>${statusBadge(s)}</td>
+            <td class="num">${fmtDate(s.submittedAt || s.createdAt)}</td><td class="cell-actions"><a class="link" href="#submissions/${esc(s.id)}">Open</a></td></tr>`)
+          .join('')}</tbody></table>`
+      : '<p class="empty slim">No attempts found.</p>';
+  } catch (e) {
+    el.innerHTML = `<p class="empty">Could not load the attempts: ${esc(e.message)}</p>`;
+  }
+}
+
+// ---------- exam editor ----------
+async function openTest(id) {
+  const el = $('test-editor');
+  testDirty = false;
+  if (id === 'new') {
+    editingTest = { title: '', description: '', active: false, passMark: 60, maxAttempts: 3, showResults: 'full', questions: [] };
+  } else {
+    el.innerHTML = '<p class="empty">Loading…</p>';
+    try {
+      editingTest = await api(`${T_API}/tests/${encodeURIComponent(id)}`);
+    } catch (e) {
+      el.innerHTML = `<p class="empty">Could not load the exam: ${esc(e.message)}</p>`;
+      return;
+    }
+  }
+  renderTestEditor();
+}
+
+function setTestDirty(on = true) {
+  testDirty = on;
+  $('test-savebar')?.classList.toggle('show', on);
+}
+
+function readTestEditor() {
+  const t = editingTest;
+  t.title = $('te-title').value;
+  t.description = $('te-description').value;
+  t.active = $('te-active').checked;
+  t.passMark = Number($('te-pass').value);
+  t.maxAttempts = Number($('te-attempts').value);
+  t.showResults = $('te-show').value;
+  t.questions.forEach((q, i) => {
+    const v = (name) => $(`tq-${i}-${name}`)?.value ?? '';
+    const lines = (name) => v(name).split('\n').map((x) => x.trim()).filter(Boolean);
+    q.prompt = v('prompt');
+    q.marks = Number(v('marks'));
+    if (q.type === 'mcq') {
+      q.options = q.options.map((_, n) => v(`opt-${n}`));
+      const checked = document.querySelector(`input[name="tq-${i}-correct"]:checked`);
+      q.correct = checked ? Number(checked.value) : undefined;
+    } else {
+      q.keyPoints = lines('points');
+      if (q.type === 'written') q.modelAnswer = v('model');
+      else {
+        q.referenceScript = v('script');
+        q.keywords = v('keywords').split(',').map((x) => x.trim()).filter(Boolean);
+        q.bannedWords = v('banned').split(',').map((x) => x.trim()).filter(Boolean);
+      }
+    }
+  });
+}
+
+/** Changes the question list and redraws, keeping what was typed. */
+function changeTest(fn) {
+  readTestEditor();
+  fn(editingTest.questions);
+  renderTestEditor();
+  setTestDirty();
+}
+
+window.tAddQuestion = (type) =>
+  changeTest((qs) => {
+    qs.push(type === 'mcq' ? { id: tId(), type, prompt: '', marks: 1, options: ['', ''], correct: 0 } : { id: tId(), type, prompt: '', marks: 10, keyPoints: [], ...(type === 'video' ? { referenceScript: '', keywords: [], bannedWords: [] } : { modelAnswer: '' }) });
+    setTimeout(() => $(`tq-${qs.length - 1}-prompt`)?.focus(), 0);
+  });
+window.tMoveQuestion = (i, d) => changeTest((qs) => qs.splice(i + d, 0, qs.splice(i, 1)[0]));
+window.tRemoveQuestion = (i) => changeTest((qs) => qs.splice(i, 1));
+window.tAddOption = (i) => changeTest((qs) => qs[i].options.push(''));
+window.tRemoveOption = (i, n) =>
+  changeTest((qs) => {
+    const q = qs[i];
+    q.options.splice(n, 1);
+    if (q.correct === n) q.correct = 0;
+    else if (q.correct > n) q.correct--;
+  });
+
+function questionEditor(q, i, count) {
+  const id = (name) => `tq-${i}-${name}`;
+  const ta = (name, label, value, rows, help = '', placeholder = '') =>
+    `<div class="field"><label for="${id(name)}">${label}</label><textarea id="${id(name)}" rows="${rows}" placeholder="${esc(placeholder)}">${esc(value || '')}</textarea>${help ? `<p class="field-help">${help}</p>` : ''}</div>`;
+  let extra = '';
+  if (q.type === 'mcq') {
+    extra = `<fieldset class="options"><legend>Options (pick the correct one)</legend>${q.options
+      .map((o, n) => `<div class="option-edit"><input type="radio" name="${id('correct')}" value="${n}" ${q.correct === n ? 'checked' : ''} aria-label="Option ${n + 1} is correct" /><input id="${id(`opt-${n}`)}" value="${esc(o)}" placeholder="Option ${n + 1}" maxlength="500" />${q.options.length > 2 ? `<button type="button" class="link link-danger" onclick="tRemoveOption(${i}, ${n})">Remove</button>` : ''}</div>`)
+      .join('')}${q.options.length < 8 ? `<button type="button" class="link" onclick="tAddOption(${i})">+ Add option</button>` : ''}</fieldset>`;
+  } else if (q.type === 'written') {
+    extra =
+      ta('model', 'Model answer (never shown to brand promoters)', q.modelAnswer, 4, 'The AI compares the answer with this.') +
+      ta('points', 'Key points the answer must cover', (q.keyPoints || []).join('\n'), 3, 'One per line.');
+  } else {
+    extra =
+      ta('script', 'Reference script: the ideal answer (never shown to brand promoters)', q.referenceScript, 6, 'The AI checks accuracy against this, not against the question.') +
+      ta('points', 'Key points that must be said', (q.keyPoints || []).join('\n'), 3, 'One per line.') +
+      `<div class="tx-row"><div class="field"><label for="${id('keywords')}">Brand words to use</label><input id="${id('keywords')}" value="${esc((q.keywords || []).join(', '))}" placeholder="Comma separated" /></div>
+       <div class="field"><label for="${id('banned')}">Words that must not be said</label><input id="${id('banned')}" value="${esc((q.bannedWords || []).join(', '))}" placeholder="Comma separated" /></div></div>`;
+  }
+  return `<li class="edit-item">
+    <div class="edit-head"><b>${i + 1}. ${T_TYPES[q.type]}</b><span>
+      <button type="button" class="link" onclick="tMoveQuestion(${i}, -1)" ${i === 0 ? 'disabled' : ''}>Up</button>
+      <button type="button" class="link" onclick="tMoveQuestion(${i}, 1)" ${i === count - 1 ? 'disabled' : ''}>Down</button>
+      <button type="button" class="link link-danger" onclick="tRemoveQuestion(${i})">Remove</button></span></div>
+    <div class="tx-row tx-row-q">${ta('prompt', 'Question', q.prompt, 2, '', q.type === 'video' ? 'For example: A customer asks why they should pick our phone. Answer them in 1 to 2 minutes.' : '')}
+      <div class="field tx-marks"><label for="${id('marks')}">Marks</label><input id="${id('marks')}" type="number" min="1" max="100" value="${q.marks}" /></div></div>
+    ${extra}
+  </li>`;
+}
+
+function renderTestEditor() {
+  const t = editingTest;
+  const total = t.questions.reduce((n, q) => n + (Number(q.marks) || 0), 0);
+  $('test-editor').innerHTML = `
+    <div class="view-head"><div><h1>${t.id ? esc(t.title || 'Exam') : 'New exam'}</h1><p class="view-sub">${t.questions.length} question${t.questions.length === 1 ? '' : 's'}, ${total} marks</p></div>
+      ${t.id ? `<a class="btn" href="#tests" onclick="filterAttempts('${esc(t.id)}')">See attempts</a>` : ''}</div>
+    <form id="test-form" novalidate>
+      <section class="panel">
+        <div class="panel-head"><h2>About the exam</h2></div>
+        <div class="field"><label for="te-title">Title</label><input id="te-title" maxlength="200" value="${esc(t.title)}" required /></div>
+        <div class="field"><label for="te-description">What brand promoters see before they start</label><textarea id="te-description" rows="3" maxlength="5000">${esc(t.description)}</textarea></div>
+        <div class="ce-row">
+          <div class="field"><label for="te-pass">Pass mark (%)</label><input id="te-pass" type="number" min="0" max="100" value="${t.passMark}" /></div>
+          <div class="field"><label for="te-attempts">Attempts allowed</label><input id="te-attempts" type="number" min="0" max="100" value="${t.maxAttempts}" /><p class="field-help">0 = no limit</p></div>
+          <div class="field tx-show"><label for="te-show">After marking, brand promoters see</label><select id="te-show">
+            <option value="full" ${t.showResults === 'full' ? 'selected' : ''}>Score and feedback per question</option>
+            <option value="score" ${t.showResults === 'score' ? 'selected' : ''}>Only the score</option>
+            <option value="none" ${t.showResults === 'none' ? 'selected' : ''}>Nothing (only "received")</option></select></div>
+        </div>
+        <label class="check"><input type="checkbox" id="te-active" ${t.active ? 'checked' : ''} /> Open: brand promoters can take this exam</label>
+        <p class="field-help">Video answers are marked out of 100: accuracy 40, vocabulary 20, talking style 20, presentation 20. Changing questions does not change attempts already started.</p>
+      </section>
+      <section class="panel">
+        <div class="panel-head"><h2>Questions</h2></div>
+        ${t.questions.length ? `<ol class="edit-list">${t.questions.map((q, i) => questionEditor(q, i, t.questions.length)).join('')}</ol>` : '<p class="empty slim">No questions yet.</p>'}
+        <div class="tx-add"><span>Add a question:</span>
+          <button type="button" class="btn" onclick="tAddQuestion('mcq')">${icon('plus')}Multiple choice</button>
+          <button type="button" class="btn" onclick="tAddQuestion('written')">${icon('plus')}Written</button>
+          <button type="button" class="btn" onclick="tAddQuestion('video')">${icon('plus')}Video</button></div>
+      </section>
+      ${t.id ? `<section class="panel danger-zone"><div class="panel-head"><h2>Delete exam</h2></div><p class="panel-text">Deletes the exam with all its attempts, answers and videos.</p><div><button type="button" class="btn btn-danger" onclick="deleteTest()">Delete exam</button></div></section>` : ''}
+      <div id="test-savebar" class="savebar ${testDirty || !t.id ? 'show' : ''}"><span>${t.id ? 'Unsaved changes' : 'New exam'}</span><span id="test-save-error" class="savebar-error"></span><button class="btn btn-mark" id="btn-save-test">Save exam</button></div>
+    </form>`;
+  $('test-form').oninput = () => setTestDirty();
+  $('test-form').onsubmit = saveTest;
+}
+
+async function saveTest(e) {
+  e.preventDefault();
+  readTestEditor();
+  $('test-save-error').textContent = '';
+  $('btn-save-test').disabled = true;
+  try {
+    const t = editingTest.id ? await api(`${T_API}/tests/${editingTest.id}`, { method: 'PUT', body: editingTest }) : await api(`${T_API}/tests`, { method: 'POST', body: editingTest });
+    const isNew = !editingTest.id;
+    editingTest = t;
+    testDirty = false;
+    toast('Exam saved');
+    testList = [];
+    if (isNew) history.replaceState(null, '', `#tests/${t.id}`), (lastHash = location.hash);
+    renderTestEditor();
+    loadTestOptions().catch(() => undefined);
+  } catch (err) {
+    $('test-save-error').textContent = err.message;
+  } finally {
+    if ($('btn-save-test')) $('btn-save-test').disabled = false;
+  }
+}
+
+window.deleteTest = async () => {
+  const t = editingTest;
+  if (!(await confirmAction('Delete this exam?', `"${t.title}" and every attempt, answer and video are deleted. This cannot be undone.`))) return;
+  try {
+    await api(`${T_API}/tests/${t.id}`, { method: 'DELETE' });
+    testDirty = false;
+    toast('Exam deleted');
+    location.hash = '#tests';
+  } catch (e) {
+    toast(e.message, true);
+  }
+};
+
+window.filterAttempts = (id) => setTimeout(() => {
+  $('sub-test').value = id;
+  loadSubmissions();
+  $('submissions').scrollIntoView({ behavior: 'smooth' });
+}, 300);
+
+// ---------- one attempt: answers, AI marks, overrides ----------
+async function openSubmission(id) {
+  clearTimeout(submissionPoll);
+  const el = $('submission');
+  if (!el.dataset.id || el.dataset.id !== id) el.innerHTML = '<p class="empty">Loading…</p>';
+  el.dataset.id = id;
+  let s;
+  try {
+    s = await api(`${T_API}/test-submissions/${encodeURIComponent(id)}`);
+  } catch (e) {
+    el.innerHTML = `<p class="empty">Could not load the attempt: ${esc(e.message)}</p>`;
+    return;
+  }
+  if (location.hash !== `#submissions/${id}`) return;
+  // Keep what a trainer is typing in an override form
+  const typing = el.querySelector('.ov-form:focus-within');
+  if (typing) {
+    submissionPoll = setTimeout(() => openSubmission(id), 4000);
+    return;
+  }
+  const open = [...el.querySelectorAll('details[open]')].map((d) => d.dataset.key);
+  el.innerHTML = submissionHtml(s);
+  for (const k of open) el.querySelector(`details[data-key="${k}"]`)?.setAttribute('open', '');
+  if (s.status === 'grading') submissionPoll = setTimeout(() => openSubmission(id), 4000);
+}
+
+function submissionHtml(s) {
+  const result =
+    s.status === 'done'
+      ? `<div class="rp-result ${s.passed ? 'MATCHED' : 'NOT_MATCHED'}"><p class="rp-score"><b>${Math.round(s.percent)}</b><span>%</span></p>
+         <div><p class="rp-verdict">${s.passed ? 'Passed' : 'Not passed'} <small>(pass mark ${s.passMark}%)</small></p><p class="rp-summary">${s.totalMarks} of ${s.maxMarks} marks</p></div>
+         <div class="meter" aria-hidden="true"><i style="width:${Math.min(100, Number(s.percent) || 0)}%"></i></div></div>`
+      : `<p class="status-line ${s.status === 'needs_review' ? 'warning' : ''}">${
+          s.status === 'grading' ? 'The AI is marking the answers. This page updates by itself.' : s.status === 'needs_review' ? '<b>Needs review.</b> Some answers could not be marked by the AI. Set their marks below.' : 'The brand promoter has not sent this exam yet.'
+        } ${s.status !== 'in_progress' ? `<span class="muted">${s.totalMarks} of ${s.maxMarks} marks so far.</span>` : ''}</p>`;
+  return `<div class="rp-head"><div><h2>${esc(s.bpName)}</h2><p class="rp-by">${esc(s.testTitle)} · attempt ${s.attemptNo} · ${esc(s.district)}, ${esc(s.division)} · ${s.submittedAt ? `sent ${fmtDate(s.submittedAt)}` : `started ${fmtDate(s.createdAt)}`}</p></div>
+      <div class="rp-actions"><button class="btn btn-danger" onclick="deleteSubmission('${esc(s.id)}')">Delete attempt</button></div></div>
+    ${result}
+    <ol class="ans-list">${s.answers.map((x, i) => answerHtml(x.question, x.answer, i)).join('')}</ol>`;
+}
+
+function answerHtml(q, a, i) {
+  if (!a) return '';
+  const awarded = a.override ? a.override.marks : a.marks;
+  const mark = awarded === undefined || awarded === null ? '–' : Math.round(awarded * 100) / 100;
+  const status = a.status === 'queued' && a.queue ? `Waiting for the AI, ${a.queue} ahead` : A_STATUS[a.status] || a.status;
+  let body = '';
+  if (q.type === 'mcq') {
+    body = `<ul class="mcq-review">${q.options
+      .map((o, n) => `<li class="${n === q.correct ? 'right' : ''} ${n === a.choice ? 'chosen' : ''}">${n === q.correct ? '✓' : n === a.choice ? '✗' : '·'} ${esc(o)}${n === a.choice ? ' <small>(chosen)</small>' : ''}</li>`)
+      .join('')}</ul>${a.choice === undefined || a.choice === null ? '<p class="muted">Not answered.</p>' : ''}`;
+  } else if (q.type === 'written') {
+    body = a.text ? `<blockquote class="ans-text">${esc(a.text)}</blockquote>` : '<p class="muted">Not answered.</p>';
+  } else if (a.video) {
+    body = `<div class="ans-media"><video controls preload="metadata" src="${T_API}/test-answers/${esc(a.id)}/video"></video>
+      ${a.evaluation?.frames?.length ? `<div class="frames">${a.evaluation.frames.map((f) => `<figure><img src="${T_API}/test-answers/${esc(a.id)}/frames/${Number(f.n)}" alt="Frame at ${fmtTime(f.atSec)}" loading="lazy" /><figcaption>${fmtTime(f.atSec)}</figcaption></figure>`).join('')}</div>` : ''}</div>
+      ${a.transcript ? `<details data-key="tr-${esc(a.id)}"><summary>Transcript</summary><p class="exam-transcript">${esc(a.transcript)}</p></details>` : ''}`;
+  } else body = '<p class="muted">No video was sent.</p>';
+  return `<li class="ans">
+    <div class="ans-head"><div><p class="tx-type">${i + 1}. ${T_TYPES[q.type]} · <span class="ans-status ${esc(a.status)}">${esc(status)}</span></p><h3>${esc(q.prompt)}</h3></div>
+      <p class="ans-mark"><b>${mark}</b>/${q.marks}${a.override ? '<small>changed by a trainer</small>' : ''}</p></div>
+    ${a.error ? `<div class="error">${esc(a.error)}</div>` : ''}
+    ${body}
+    ${a.evaluation ? evaluationHtml(q, a.evaluation, a.marks) : ''}
+    ${q.type !== 'mcq' || a.status === 'done' ? overrideHtml(q, a) : ''}
+  </li>`;
+}
+
+function evaluationHtml(q, e, aiMarks) {
+  const m = e.metrics;
+  const skills = e.skills
+    ? `<dl class="tx-skills">${Object.entries(T_SKILLS)
+        .map(([k, label]) => `<div><dt>${label}</dt><dd><span class="mini"><i style="width:${e.skills[k]}%"></i></span><b>${e.skills[k]}</b></dd>${e.notes?.[k] ? `<p class="muted small">${esc(e.notes[k])}</p>` : ''}</div>`)
+        .join('')}</dl>`
+    : '';
+  const metrics = m
+    ? `<dl class="rp-stats tx-metrics">
+        <div><dt>Words</dt><dd>${m.words}</dd></div>
+        ${m.wordsPerMinute ? `<div><dt>Words / minute</dt><dd>${m.wordsPerMinute}</dd></div>` : ''}
+        <div><dt>Filler words</dt><dd>${m.fillerCount}${m.fillers?.length ? ` <small class="muted">${esc(m.fillers.join(', '))}</small>` : ''}</dd></div>
+        ${m.longPauses !== undefined ? `<div><dt>Pauses ≥ 2 s</dt><dd>${m.longPauses}</dd></div>` : ''}
+        ${m.talkRatio !== undefined && m.talkRatio !== null ? `<div><dt>Talking time</dt><dd>${Math.round(m.talkRatio * 100)}%</dd></div>` : ''}
+      </dl>`
+    : '';
+  const kw = m?.keywordHits?.length ? `<p class="small"><b>Brand words:</b> ${m.keywordHits.map((k) => `<span class="${k.said ? 'kw-all' : 'kw-some'}">${k.said ? '✓' : '✗'} ${esc(k.keyword)}</span>`).join(' · ')}</p>` : '';
+  const banned = m?.bannedFound?.length ? `<p class="small kw-some"><b>Banned words said:</b> ${esc(m.bannedFound.join(', '))}</p>` : '';
+  const points = e.keyPoints?.length
+    ? `<ul class="kw-list kw-list-col">${e.keyPoints.map((p) => `<li class="${p.covered ? 'yes' : 'no'}"><span class="kw-mark" aria-hidden="true">${p.covered ? '✓' : '✗'}</span><span><b>${esc(p.point)}</b>${p.note ? ` <small>${esc(p.note)}</small>` : ''}</span></li>`).join('')}</ul>`
+    : '';
+  const wrong = e.wrongClaims?.length ? `<div class="warning"><b>Wrong or risky claims:</b><ul>${e.wrongClaims.map((w) => `<li>${esc(w)}</li>`).join('')}</ul></div>` : '';
+  const present = e.presentation
+    ? `<p class="small">${Object.entries(T_PRESENT).map(([k, l]) => `${l} <span class="rating ${esc(e.presentation[k])}">${T_RATING[e.presentation[k]] || ''}</span>`).join(' ')} · Product shown: <b>${e.presentation.productVisible ? 'yes' : 'no'}</b></p>`
+    : '';
+  return `<div class="ans-eval">
+    <p class="ans-ai">AI: <b>${e.percent}%</b>${aiMarks !== undefined && aiMarks !== null ? ` = ${aiMarks}/${q.marks} marks` : ''} <small class="muted">${esc(e.model)} · rubric ${esc(e.rubricVersion)} · ${fmtDate(e.generatedAt)}</small></p>
+    ${skills}${metrics}${kw}${banned}${present}${points}${wrong}
+    <div class="ans-feedback"><div><h4>For the trainer</h4><p>${esc(e.adminFeedback)}</p></div><div><h4>Shown to the brand promoter</h4><p>${esc(e.studentFeedback)}</p></div></div>
+    ${e.notes?.codeScores ? `<p class="muted small">${esc(e.notes.codeScores)}</p>` : ''}
+  </div>`;
+}
+
+function overrideHtml(q, a) {
+  const o = a.override;
+  const who = (() => {
+    try {
+      return localStorage.getItem('sc_reviewer') || '';
+    } catch {
+      return '';
+    }
+  })();
+  return `<details class="ov" data-key="ov-${esc(a.id)}" ${a.status === 'needs_review' && !o ? 'open' : ''}>
+    <summary>${o ? `Marks changed to ${o.marks} by ${esc(o.by)} on ${fmtDate(o.at)}` : 'Change the marks'}${q.type !== 'mcq' && a.status !== 'pending' ? ' · Re-run' : ''}</summary>
+    ${o ? `<p class="small">Reason: ${esc(o.reason)}</p>` : ''}
+    <form class="ov-form" onsubmit="saveOverride(event, '${esc(a.id)}')">
+      <div class="field tx-marks"><label>Marks (0–${q.marks})</label><input name="marks" type="number" min="0" max="${q.marks}" step="0.5" value="${o ? o.marks : (a.marks ?? '')}" required /></div>
+      <div class="field"><label>Reason</label><input name="reason" maxlength="1000" placeholder="Why the marks are different" required /></div>
+      <div class="field"><label>Your name</label><input name="by" maxlength="80" value="${esc(who)}" required /></div>
+      <div class="ov-actions"><button class="btn btn-ink">Save marks</button>
+        ${o ? `<button type="button" class="btn" onclick="clearOverride('${esc(a.id)}')">Use the AI marks again</button>` : ''}
+        ${q.type !== 'mcq' && a.status !== 'pending' ? `<button type="button" class="btn" onclick="rerunAnswer('${esc(a.id)}')">${icon('redo')}Re-run the AI</button>` : ''}</div>
+    </form>
+  </details>`;
+}
+
+window.saveOverride = async (e, id) => {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  const body = { marks: Number(f.get('marks')), reason: String(f.get('reason')), by: String(f.get('by')) };
+  try {
+    localStorage.setItem('sc_reviewer', body.by);
+  } catch {}
+  try {
+    await api(`${T_API}/test-answers/${id}/override`, { method: 'POST', body });
+    toast('Marks saved');
+    e.target.closest('details').removeAttribute('open');
+    document.activeElement?.blur();
+    openSubmission($('submission').dataset.id);
+    updateReviewCount();
+  } catch (err) {
+    toast(err.message, true);
+  }
+};
+
+window.clearOverride = async (id) => {
+  try {
+    await api(`${T_API}/test-answers/${id}/override`, { method: 'DELETE' });
+    toast('The AI marks count again');
+    document.activeElement?.blur();
+    openSubmission($('submission').dataset.id);
+    updateReviewCount();
+  } catch (err) {
+    toast(err.message, true);
+  }
+};
+
+window.rerunAnswer = async (id) => {
+  try {
+    await api(`${T_API}/test-answers/${id}/rerun`, { method: 'POST' });
+    toast('Sent to the AI again');
+    document.activeElement?.blur();
+    openSubmission($('submission').dataset.id);
+  } catch (err) {
+    toast(err.message, true);
+  }
+};
+
+window.deleteSubmission = async (id) => {
+  if (!(await confirmAction('Delete this attempt?', 'Its answers and videos are deleted, and it no longer counts towards the attempts allowed. This cannot be undone.'))) return;
+  try {
+    await api(`${T_API}/test-submissions/${id}`, { method: 'DELETE' });
+    toast('Attempt deleted');
+    location.hash = '#tests';
+  } catch (e) {
+    toast(e.message, true);
+  }
+};
+
+// ---------- review queue ----------
+async function showReview() {
+  const el = $('review');
+  const list = await updateReviewCount();
+  if (!list) {
+    el.innerHTML = '<p class="empty">Could not load the answers to review.</p>';
+    return;
+  }
+  el.innerHTML = list.length
+    ? `<table><thead><tr><th>Brand promoter</th><th>Exam</th><th>Why</th><th>Since</th><th><span class="sr">Actions</span></th></tr></thead><tbody>${list
+        .map((a) => `<tr><td class="cell-main"><a class="row-title" href="#submissions/${esc(a.submissionId)}">${esc(a.bpName)}</a><span class="excerpt">${esc(a.district)}, ${esc(a.division)}</span></td>
+          <td>${esc(a.testTitle)} <span class="muted">· ${T_TYPES[a.type]}</span></td><td class="ans-why">${esc(a.error || '')}</td><td class="num">${fmtDate(a.updatedAt)}</td>
+          <td class="cell-actions"><a class="link" href="#submissions/${esc(a.submissionId)}">Review</a></td></tr>`)
+        .join('')}</tbody></table>`
+    : '<p class="empty"><b>Nothing to review.</b><br />Answers the AI cannot mark show up here.</p>';
+}

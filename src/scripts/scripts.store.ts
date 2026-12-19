@@ -39,6 +39,7 @@ const toRow = (s: Script): Row => ({
   language: s.language ?? null,
   active: s.active ? 1 : 0,
   keywords: s.keywords.length ? JSON.stringify(s.keywords) : null,
+  key_points: s.keyPoints?.length ? JSON.stringify(s.keyPoints) : null,
   updated_at: new Date(s.updatedAt),
 });
 
@@ -49,6 +50,7 @@ const toScript = (row: Row): Script => ({
   language: row.language || undefined,
   active: !!row.active,
   keywords: row.keywords ? JSON.parse(row.keywords) : [],
+  keyPoints: row.key_points ? JSON.parse(row.key_points) : [],
   createdAt: row.created_at.toISOString(),
   updatedAt: row.updated_at.toISOString(),
 });

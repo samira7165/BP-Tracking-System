@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Exams · Script Checker</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body class="page-learn page-exams">
+  <header class="topbar learn-top">
+    <a class="wordmark home-link" href="/exams">Script <mark>Checker</mark></a>
+    <nav class="top-nav" aria-label="Main">
+      <a href="/">Record</a>
+      <a href="/learn">Learn</a>
+      <a href="/exams" aria-current="page">Exams</a>
+    </nav>
+  </header>
+
+  <main class="learn">
+    <!-- open exams -->
+    <section id="view-list" class="hidden">
+      <h1 class="learn-h1">Exams</h1>
+      <p class="learn-sub">Answer multiple-choice, written and video questions. The AI marks your answers and gives you feedback.</p>
+      <div id="test-list" class="course-grid"><p class="empty">Loading…</p></div>
+    </section>
+
+    <!-- who is taking it -->
+    <section id="view-start" class="hidden">
+      <a class="back" href="#"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6" /></svg>All exams</a>
+      <article class="panel-card tx-start">
+        <p class="lesson-count">Before you start</p>
+        <h1 id="start-title" class="lesson-title"></h1>
+        <p id="start-desc" class="lesson-body"></p>
+        <ul id="start-facts" class="tx-facts"></ul>
+        <form id="start-form" class="tx-form" novalidate>
+          <div class="field"><label for="bp-name">Your full name</label><input id="bp-name" maxlength="80" autocomplete="name" required /></div>
+          <div class="tx-row">
+            <div class="field"><label for="bp-division">Division</label><select id="bp-division" required><option value="">Choose…</option></select></div>
+            <div class="field"><label for="bp-district">District</label><select id="bp-district" required disabled><option value="">Choose a division first</option></select></div>
+          </div>
+          <div id="start-error" class="error hidden" role="alert"></div>
+          <div class="lesson-foot"><span></span><button class="btn btn-mark" id="btn-start">Start the exam</button></div>
+        </form>
+      </article>
+    </section>
+
+    <!-- answering -->
+    <section id="view-take" class="hidden">
+      <div class="tx-head">
+        <div><p class="lesson-count" id="take-who"></p><h1 id="take-title" class="lesson-title"></h1></div>
+        <p id="take-progress" class="tx-progress" aria-live="polite"></p>
+      </div>
+      <ol id="take-questions" class="tx-questions"></ol>
+      <div class="tx-submit panel-card">
+        <div><b>Finished?</b> <span id="submit-hint" class="muted"></span></div>
+        <button id="btn-submit" class="btn btn-mark">Send my answers</button>
+      </div>
+      <div id="take-error" class="error hidden" role="alert"></div>
+    </section>
+
+    <!-- result -->
+    <section id="view-result" class="hidden">
+      <a class="back" href="#"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6" /></svg>All exams</a>
+      <article id="result" class="panel-card" aria-live="polite"></article>
+    </section>
+
+    <p id="load-error" class="error hidden" role="alert"></p>
+  </main>
+
+  <!-- camera for video answers -->
+  <dialog id="recorder" class="tx-recorder" aria-labelledby="rec-title">
+    <div class="tx-rec-head"><h2 id="rec-title">Record your answer</h2><button class="link" id="rec-close">Close</button></div>
+    <p id="rec-prompt" class="tx-rec-prompt"></p>
+    <div class="exam-stage" id="rec-stage" data-state="off">
+      <video id="rec-video" autoplay muted playsinline></video>
+      <div class="exam-off"><button id="rec-camera" class="btn btn-light">Turn on camera</button></div>
+      <div class="exam-rec"><i></i><span id="rec-time">00:00</span></div>
+    </div>
+    <p class="tx-rec-tip">Look at the camera, speak clearly, and show the product if you have it.</p>
+    <div class="exam-controls">
+      <button id="rec-start" class="btn btn-ink" disabled>Start recording</button>
+      <button id="rec-stop" class="btn btn-danger" disabled>Stop</button>
+      <button id="rec-again" class="btn" disabled>Record again</button>
+      <button id="rec-use" class="btn btn-mark" disabled>Use this video</button>
+      <label class="file-btn btn">Upload a video instead<input type="file" id="rec-file" accept="video/*" /></label>
+    </div>
+    <div id="rec-error" class="error hidden" role="alert"></div>
+  </dialog>
+
+  <script src="/report.js"></script>
+  <script src="/exams.js"></script>
+</body>
+</html>

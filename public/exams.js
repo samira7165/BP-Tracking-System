@@ -1,0 +1,462 @@
+// Exams page for brand promoters: pick an exam, say who you are, answer, send, see the result.
+// Uses $, esc, errorText from report.js.
+const API = '/api';
+let regions = {};
+let tests = [];
+let sub = null; // the open attempt, as the server returns it
+let pollId = null;
+
+const TYPE_LABEL = { mcq: 'Multiple choice', written: 'Written answer', video: 'Video answer' };
+const SKILL_LABEL = { accuracy: 'Accuracy', vocabulary: 'Vocabulary', talkingStyle: 'Talking style', presentation: 'Presentation' };
+
+async function call(url, { method = 'GET', body } = {}) {
+  const res = await fetch(url, { method, headers: body ? { 'Content-Type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined });
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    const err = new Error(errorText(data, res.statusText));
+    err.status = res.status;
+    throw err;
+  }
+  return data;
+}
+
+const store = {
+  get: (k) => {
+    try {
+      return localStorage.getItem(k);
+    } catch {
+      return null;
+    }
+  },
+  set: (k, v) => {
+    try {
+      v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v);
+    } catch {}
+  },
+};
+const attemptKey = (testId) => `sc_test_${testId}`;
+
+function showError(id, message) {
+  $(id).textContent = message || '';
+  $(id).classList.toggle('hidden', !message);
+}
+
+function show(view) {
+  for (const v of ['list', 'start', 'take', 'result']) $('view-' + v).classList.toggle('hidden', v !== view);
+  if (view !== 'result') clearTimeout(pollId);
+}
+
+// ---------- navigation: #, #<testId>, #attempt/<id> ----------
+async function route() {
+  showError('load-error');
+  const [a, b] = location.hash.slice(1).split('/');
+  try {
+    if (a === 'attempt' && b) return openAttempt(b);
+    if (a) return openStart(a);
+    return showList();
+  } catch (e) {
+    showError('load-error', e.message);
+  }
+}
+window.addEventListener('hashchange', route);
+
+async function showList() {
+  show('list');
+  tests = await call(`${API}/tests`);
+  const el = $('test-list');
+  if (!tests.length) {
+    el.innerHTML = '<p class="empty"><b>No exams are open right now.</b><br />Check again later.</p>';
+    return;
+  }
+  el.innerHTML = tests
+    .map((t) => {
+      const parts = Object.entries(t.types).filter(([, n]) => n).map(([k, n]) => `${n} ${TYPE_LABEL[k].toLowerCase()}`);
+      const resume = store.get(attemptKey(t.id));
+      return `<a class="course-card" href="#${esc(t.id)}">
+        <h2>${esc(t.title)}</h2>
+        ${t.description ? `<p>${esc(t.description.slice(0, 180))}${t.description.length > 180 ? '…' : ''}</p>` : ''}
+        <p class="course-meta">${t.questionCount} question${t.questionCount === 1 ? '' : 's'} · ${parts.join(', ')}</p>
+        <p class="course-meta tx-meta">Pass mark ${t.passMark}%${t.maxAttempts ? ` · ${t.maxAttempts} attempt${t.maxAttempts === 1 ? '' : 's'}` : ''}${resume ? ' · <b>You have an attempt here</b>' : ''}</p>
+      </a>`;
+    })
+    .join('');
+}
+
+async function openStart(testId) {
+  // Go straight back to an attempt from this device
+  const saved = store.get(attemptKey(testId));
+  if (saved) return void location.replace(`#attempt/${saved}`);
+  show('start');
+  if (!tests.length) tests = await call(`${API}/tests`);
+  const t = tests.find((x) => x.id === testId);
+  if (!t) {
+    show('list');
+    showList();
+    return showError('load-error', 'This exam is not open (any more).');
+  }
+  $('start-title').textContent = t.title;
+  $('start-desc').textContent = t.description;
+  const facts = [
+    `${t.questionCount} question${t.questionCount === 1 ? '' : 's'}, ${t.totalMarks} marks`,
+    `You pass with ${t.passMark}% or more`,
+    t.maxAttempts ? `You can take it ${t.maxAttempts} time${t.maxAttempts === 1 ? '' : 's'}; your best score counts` : 'You can take it again; your best score counts',
+    t.types.video ? 'Video questions need a camera and microphone. The AI checks what you say, how you say it, and how you present.' : '',
+    'Your answers are saved as you go. Nothing is marked until you press Send.',
+  ].filter(Boolean);
+  $('start-facts').innerHTML = facts.map((f) => `<li>${esc(f)}</li>`).join('');
+  $('bp-name').value ||= store.get('sc_speaker') || '';
+  const division = store.get('sc_division');
+  if (division && regions[division]) {
+    $('bp-division').value = division;
+    fillDistricts(store.get('sc_district'));
+  }
+  $('start-form').dataset.test = testId;
+  showError('start-error');
+}
+
+function fillDistricts(selected) {
+  const list = regions[$('bp-division').value] || [];
+  $('bp-district').disabled = !list.length;
+  $('bp-district').innerHTML = `<option value="">${list.length ? 'Choose…' : 'Choose a division first'}</option>` + list.map((d) => `<option ${d === selected ? 'selected' : ''}>${esc(d)}</option>`).join('');
+}
+$('bp-division').onchange = () => fillDistricts();
+
+$('start-form').onsubmit = async (e) => {
+  e.preventDefault();
+  const body = { bpName: $('bp-name').value.trim(), division: $('bp-division').value, district: $('bp-district').value };
+  if (!body.bpName) return showError('start-error', 'Enter your name.');
+  if (!body.division || !body.district) return showError('start-error', 'Choose your division and district.');
+  $('btn-start').disabled = true;
+  try {
+    const s = await call(`${API}/tests/${encodeURIComponent($('start-form').dataset.test)}/start`, { method: 'POST', body });
+    store.set('sc_speaker', body.bpName);
+    store.set('sc_division', body.division);
+    store.set('sc_district', body.district);
+    store.set(attemptKey(s.testId), s.id);
+    location.hash = `#attempt/${s.id}`;
+  } catch (err) {
+    showError('start-error', err.message);
+  } finally {
+    $('btn-start').disabled = false;
+  }
+};
+
+// ---------- answering ----------
+async function openAttempt(id) {
+  let s;
+  try {
+    s = await call(`${API}/test-submissions/${encodeURIComponent(id)}`);
+  } catch (e) {
+    if (e.status === 404) {
+      for (const t of tests) if (store.get(attemptKey(t.id)) === id) store.set(attemptKey(t.id), null);
+      location.replace('#');
+    }
+    throw e;
+  }
+  sub = s;
+  if (s.status === 'in_progress') return renderTake();
+  // Sent: next time this exam can be started again
+  if (store.get(attemptKey(s.testId)) === s.id) store.set(attemptKey(s.testId), null);
+  renderResult();
+}
+
+function renderTake() {
+  show('take');
+  $('take-who').textContent = `${sub.bpName} · ${sub.district}, ${sub.division} · attempt ${sub.attemptNo}${sub.maxAttempts ? ` of ${sub.maxAttempts}` : ''}`;
+  $('take-title').textContent = sub.testTitle;
+  $('take-questions').innerHTML = sub.questions.map(questionHtml).join('');
+  showError('take-error');
+  updateProgress();
+}
+
+function questionHtml(q, i) {
+  const head = `<div class="tx-q-head"><span class="tx-type">${TYPE_LABEL[q.type]}</span><span class="muted">${q.marks} mark${q.marks === 1 ? '' : 's'}</span></div>
+    <h2 class="tx-prompt"><span class="tx-n">${i + 1}.</span> ${esc(q.prompt)}</h2>`;
+  let body = '';
+  if (q.type === 'mcq') {
+    body = `<fieldset><legend class="sr">Choose one answer</legend>${q.options
+      .map((o, n) => `<label class="option"><input type="radio" name="q-${esc(q.id)}" value="${n}" ${q.choice === n ? 'checked' : ''} onchange="saveChoice('${esc(q.id)}', ${n})" /><span>${esc(o)}</span></label>`)
+      .join('')}</fieldset>`;
+  } else if (q.type === 'written') {
+    body = `<textarea id="t-${esc(q.id)}" rows="6" maxlength="20000" placeholder="Write your answer here" oninput="queueText('${esc(q.id)}')" onblur="saveText('${esc(q.id)}')">${esc(q.text || '')}</textarea>`;
+  } else {
+    body = `<div class="tx-video-row"><button class="btn ${q.hasVideo ? '' : 'btn-ink'}" onclick="openRecorder('${esc(q.id)}')">${q.hasVideo ? 'Record again' : 'Record answer'}</button></div>`;
+  }
+  return `<li class="tx-q panel-card" id="q-${esc(q.id)}">${head}${body}<p class="tx-saved" id="s-${esc(q.id)}" aria-live="polite">${savedLabel(q)}</p></li>`;
+}
+
+const answered = (q) => (q.type === 'mcq' ? q.choice !== undefined && q.choice !== null : q.type === 'written' ? !!q.text?.trim() : q.hasVideo);
+const savedLabel = (q) => (!answered(q) ? '' : q.type === 'video' ? '✓ Video saved' : '✓ Saved');
+
+function updateProgress() {
+  const done = sub.questions.filter(answered).length;
+  $('take-progress').innerHTML = `<b>${done}</b> of ${sub.questions.length} answered`;
+  const left = sub.questions.length - done;
+  $('submit-hint').textContent = left ? `${left} question${left === 1 ? ' has' : 's have'} no answer yet and will get 0 marks.` : 'Every question is answered.';
+}
+
+function setSaved(qid, text, bad = false) {
+  const el = $('s-' + qid);
+  if (!el) return;
+  el.textContent = text;
+  el.classList.toggle('bad', bad);
+}
+
+async function saveAnswer(qid, body) {
+  setSaved(qid, 'Saving…');
+  try {
+    await call(`${API}/test-submissions/${sub.id}/answers/${encodeURIComponent(qid)}`, { method: 'PUT', body });
+    setSaved(qid, '✓ Saved');
+  } catch (e) {
+    setSaved(qid, `Not saved: ${e.message}`, true);
+    if (e.status === 409) openAttempt(sub.id);
+  }
+}
+
+window.saveChoice = (qid, n) => {
+  sub.questions.find((q) => q.id === qid).choice = n;
+  updateProgress();
+  saveAnswer(qid, { choice: n });
+};
+
+const textTimers = {};
+window.queueText = (qid) => {
+  sub.questions.find((q) => q.id === qid).text = $('t-' + qid).value;
+  updateProgress();
+  setSaved(qid, '');
+  clearTimeout(textTimers[qid]);
+  textTimers[qid] = setTimeout(() => saveText(qid), 1500);
+};
+window.saveText = (qid) => {
+  clearTimeout(textTimers[qid]);
+  if (!textTimers[qid]) return;
+  delete textTimers[qid];
+  return saveAnswer(qid, { text: $('t-' + qid).value });
+};
+
+$('btn-submit').onclick = async () => {
+  const left = sub.questions.filter((q) => !answered(q)).length;
+  const sure = confirm(left ? `${left} question${left === 1 ? ' has' : 's have'} no answer and will get 0 marks. Send anyway?` : 'Send your answers? You cannot change them afterwards.');
+  if (!sure) return;
+  $('btn-submit').disabled = true;
+  showError('take-error');
+  try {
+    await Promise.all(Object.keys(textTimers).map((qid) => saveText(qid)));
+    sub = await call(`${API}/test-submissions/${sub.id}/submit`, { method: 'POST' });
+    store.set(attemptKey(sub.testId), null);
+    renderResult();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  } catch (e) {
+    showError('take-error', e.message);
+  } finally {
+    $('btn-submit').disabled = false;
+  }
+};
+
+// ---------- result ----------
+function renderResult() {
+  show('result');
+  const el = $('result');
+  const head = `<p class="lesson-count">${esc(sub.bpName)} · attempt ${sub.attemptNo}</p><h1 class="lesson-title">${esc(sub.testTitle)}</h1>`;
+  clearTimeout(pollId);
+  if (sub.status === 'grading') {
+    el.innerHTML = `${head}<div class="tx-wait"><span class="tx-spinner" aria-hidden="true"></span><div><b>Your answers were sent.</b><p class="muted">The AI is marking them${sub.queue ? `; ${sub.queue} ahead of you in line` : ''}. This page updates by itself, and you can come back to it later.</p></div></div>`;
+    pollId = setTimeout(() => openAttempt(sub.id).catch(() => (pollId = setTimeout(renderResult, 5000))), 4000);
+    return;
+  }
+  if (sub.status === 'needs_review') {
+    el.innerHTML = `${head}<div class="tx-wait"><div><b>Your answers were sent.</b><p class="muted">A trainer is checking some of your answers. Your result will be ready after that; come back to this page later.</p></div></div>`;
+    pollId = setTimeout(() => openAttempt(sub.id).catch(() => undefined), 30000);
+    return;
+  }
+  if (!sub.result) {
+    el.innerHTML = `${head}<div class="result-head pass"><p class="result-verdict">Thank you, your answers were received.</p><p>Your trainer will share the result with you.</p></div>${againLink()}`;
+    return;
+  }
+  const r = sub.result;
+  const pct = Math.round(r.percent ?? 0);
+  el.innerHTML = `${head}
+    <div class="result-head ${r.passed ? 'pass' : 'fail'}">
+      <p class="result-score"><b>${pct}%</b>${r.totalMarks} of ${r.maxMarks} marks</p>
+      <p class="result-verdict">${r.passed ? 'Well done, you passed!' : `Not passed yet. You need ${sub.passMark}% to pass.`}</p>
+    </div>
+    ${sub.questions.some((q) => q.awarded !== undefined) ? `<ol class="tx-feedback">${sub.questions.map(feedbackHtml).join('')}</ol>` : ''}
+    ${againLink(r.passed)}`;
+}
+
+function againLink(passed) {
+  const more = !sub.maxAttempts || sub.attemptNo < sub.maxAttempts;
+  if (!more) return '<p class="rp-next">You have used all your attempts for this exam.</p>';
+  return `<div class="lesson-foot"><a class="btn" href="#">All exams</a><a class="btn ${passed ? '' : 'btn-ink'}" href="#${esc(sub.testId)}">${passed ? 'Take it again' : 'Try again'}</a></div>`;
+}
+
+function feedbackHtml(q, i) {
+  const full = q.awarded >= q.marks;
+  const skills = q.skills
+    ? `<dl class="tx-skills">${Object.entries(SKILL_LABEL)
+        .map(([k, label]) => `<div><dt>${label}</dt><dd><span class="mini"><i style="width:${Number(q.skills[k]) || 0}%"></i></span><b>${Number(q.skills[k]) || 0}</b></dd></div>`)
+        .join('')}</dl>`
+    : '';
+  const m = q.metrics;
+  const numbers = m ? `<p class="muted tx-nums">${[m.wordsPerMinute ? `${m.wordsPerMinute} words a minute` : '', `${m.fillerCount} filler word${m.fillerCount === 1 ? '' : 's'}`, m.longPauses !== undefined ? `${m.longPauses} long pause${m.longPauses === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ')}</p>` : '';
+  const points = q.keyPoints?.length ? `<ul class="kw-list">${q.keyPoints.map((p) => `<li class="${p.covered ? 'yes' : 'no'}"><span class="kw-mark" aria-hidden="true">${p.covered ? '✓' : '✗'}</span>${esc(p.point)}</li>`).join('')}</ul>` : '';
+  return `<li class="${full ? '' : q.awarded > 0 ? 'part' : 'wrong'}">
+    <div class="tx-fb-head"><p class="answer-q">${i + 1}. ${esc(q.prompt)}</p><span class="mark">${Math.round(q.awarded * 100) / 100}/${q.marks}</span></div>
+    ${q.type === 'mcq' ? `<p class="answer-a">${q.choice === undefined || q.choice === null ? 'Not answered' : `Your answer: ${esc(q.options[q.choice])} ${q.correct ? '✓' : '✗'}`}</p>` : ''}
+    ${q.feedback ? `<p class="tx-fb-text">${esc(q.feedback)}</p>` : ''}${skills}${numbers}${points}
+  </li>`;
+}
+
+// ---------- recording a video answer ----------
+let stream = null;
+let recorder = null;
+let chunks = [];
+let take = null;
+let recQuestion = null;
+let recTimer = null;
+
+function recState(state) {
+  // off | ready | recording | review | sending
+  $('rec-stage').dataset.state = state;
+  $('recorder').dataset.state = state;
+  $('rec-start').disabled = state !== 'ready';
+  $('rec-stop').disabled = state !== 'recording';
+  $('rec-use').disabled = state !== 'review';
+  $('rec-again').disabled = state !== 'review';
+}
+
+window.openRecorder = (qid) => {
+  recQuestion = sub.questions.find((q) => q.id === qid);
+  $('rec-prompt').textContent = recQuestion.prompt;
+  showError('rec-error');
+  take = null;
+  const v = $('rec-video');
+  v.removeAttribute('src');
+  v.controls = false;
+  if (stream) {
+    v.srcObject = stream;
+    v.muted = true;
+  }
+  recState(stream ? 'ready' : 'off');
+  $('recorder').showModal();
+};
+
+function stopCamera() {
+  stream?.getTracks().forEach((t) => t.stop());
+  stream = null;
+}
+
+$('rec-close').onclick = () => {
+  if ($('recorder').dataset.state === 'sending') return;
+  if (recorder?.state === 'recording') recorder.stop();
+  $('recorder').close();
+};
+$('recorder').addEventListener('close', () => {
+  clearInterval(recTimer);
+  stopCamera();
+  $('rec-video').srcObject = null;
+});
+$('recorder').addEventListener('cancel', (e) => $('recorder').dataset.state === 'sending' && e.preventDefault());
+
+$('rec-camera').onclick = async () => {
+  showError('rec-error');
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { width: 1280, height: 720 }, audio: true });
+    const v = $('rec-video');
+    v.srcObject = stream;
+    v.muted = true;
+    recState('ready');
+  } catch (e) {
+    showError('rec-error', e.name === 'NotAllowedError' ? 'Camera access is blocked. Allow the camera and microphone for this site, then try again.' : 'Could not open the camera: ' + e.message);
+  }
+};
+
+const recMime = () => ['video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'].find((t) => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || '';
+
+$('rec-start').onclick = () => {
+  chunks = [];
+  const mimeType = recMime();
+  recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+  recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+  recorder.onstop = () => {
+    clearInterval(recTimer);
+    const type = (recorder.mimeType || 'video/webm').split(';')[0];
+    take = new File(chunks, type.includes('mp4') ? 'answer.mp4' : 'answer.webm', { type });
+    const v = $('rec-video');
+    v.srcObject = null;
+    v.src = URL.createObjectURL(take);
+    v.muted = false;
+    v.controls = true;
+    recState('review');
+  };
+  recorder.start(1000);
+  const started = Date.now();
+  $('rec-time').textContent = '00:00';
+  recTimer = setInterval(() => ($('rec-time').textContent = fmtTime((Date.now() - started) / 1000)), 500);
+  recState('recording');
+};
+$('rec-stop').onclick = () => recorder?.state === 'recording' && recorder.stop();
+$('rec-again').onclick = () => {
+  take = null;
+  const v = $('rec-video');
+  v.removeAttribute('src');
+  v.controls = false;
+  if (stream) {
+    v.srcObject = stream;
+    v.muted = true;
+    recState('ready');
+  } else recState('off');
+};
+$('rec-use').onclick = () => take && upload(take);
+$('rec-file').onchange = (e) => {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (f) upload(f);
+};
+
+/** Sends the video with a progress line (fetch cannot show upload progress). */
+function upload(file) {
+  const q = recQuestion;
+  recState('sending');
+  showError('rec-error');
+  const form = new FormData();
+  form.append('video', file);
+  const xhr = new XMLHttpRequest();
+  xhr.open('POST', `${API}/test-submissions/${sub.id}/answers/${encodeURIComponent(q.id)}/video`);
+  xhr.upload.onprogress = (e) => e.lengthComputable && ($('rec-error').classList.add('hidden'), setSaved(q.id, `Uploading… ${Math.round((e.loaded / e.total) * 100)}%`));
+  xhr.onload = () => {
+    let data = null;
+    try {
+      data = JSON.parse(xhr.responseText);
+    } catch {}
+    if (xhr.status >= 200 && xhr.status < 300) {
+      q.hasVideo = true;
+      $('recorder').close();
+      $('q-' + q.id).outerHTML = questionHtml(q, sub.questions.indexOf(q));
+      setSaved(q.id, '✓ Video saved');
+      updateProgress();
+    } else {
+      recState(take ? 'review' : stream ? 'ready' : 'off');
+      showError('rec-error', errorText(data, 'The video could not be sent.'));
+      setSaved(q.id, '');
+    }
+  };
+  xhr.onerror = () => {
+    recState(take ? 'review' : stream ? 'ready' : 'off');
+    showError('rec-error', 'The video could not be sent. Check the internet connection and try again.');
+  };
+  xhr.send(form);
+}
+
+window.addEventListener('beforeunload', (e) => {
+  if ($('recorder').dataset.state === 'sending' || Object.keys(textTimers).length) e.preventDefault();
+});
+
+// ---------- start ----------
+(async () => {
+  try {
+    regions = await call(`${API}/regions`);
+    $('bp-division').innerHTML = '<option value="">Choose…</option>' + Object.keys(regions).map((d) => `<option>${esc(d)}</option>`).join('');
+  } catch {}
+  route();
+})();

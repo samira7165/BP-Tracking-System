@@ -102,17 +102,33 @@ function route() {
     if (!confirm('This course has unsaved changes. Leave without saving?')) return history.replaceState(null, '', lastHash);
     courseDirty = false;
   }
+  // Same for an exam (testDirty is in admin-tests.js)
+  if (typeof testDirty !== 'undefined' && testDirty && location.hash !== lastHash && /^#tests\/[^/]+$/.test(lastHash)) {
+    if (!confirm('This exam has unsaved changes. Leave without saving?')) return history.replaceState(null, '', lastHash);
+    testDirty = false;
+  }
   lastHash = location.hash;
   const [section, id, sub, subId] = location.hash.slice(1).split('/');
   const view =
-    section === 'recordings' ? (id ? 'recording' : 'recordings') : section === 'courses' ? (sub === 'exam' && subId ? 'exam' : id ? 'course' : 'courses') : section === 'settings' ? 'settings' : 'scripts';
-  for (const v of ['scripts', 'recordings', 'recording', 'courses', 'course', 'exam', 'settings']) $('view-' + v).classList.toggle('hidden', v !== view);
+    section === 'recordings' ? (id ? 'recording' : 'recordings') : section === 'courses' ? (sub === 'exam' && subId ? 'exam' : id ? 'course' : 'courses') : section === 'settings'
+          ? 'settings'
+          : section === 'dashboard'
+            ? 'stats'
+            : section === 'tests'
+              ? id ? 'test' : 'tests'
+              : section === 'submissions' && id
+                ? 'submission'
+                : section === 'review'
+                  ? 'review'
+                  : 'scripts';
+  for (const v of ['scripts', 'recordings', 'recording', 'courses', 'course', 'exam', 'settings', 'stats', 'tests', 'test', 'submission', 'review']) $('view-' + v).classList.toggle('hidden', v !== view);
   if (view === 'courses') showCourses();
   if (view === 'course') openCourse(id);
   if (view === 'exam') openExam(id, subId);
   else clearTimeout(examReportPoll);
+  routeTests(view, id);
   document.querySelectorAll('.side nav a').forEach((a) => {
-    if (view === a.dataset.view || view + 's' === a.dataset.view || (view === 'exam' && a.dataset.view === 'courses')) a.setAttribute('aria-current', 'page');
+    if (view === a.dataset.view || view + 's' === a.dataset.view || (view === 'exam' && a.dataset.view === 'courses') || (view === 'submission' && a.dataset.view === 'tests')) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   });
   showSetup();
@@ -153,7 +169,7 @@ function showSetup() {
 // ---------- scripts ----------
 /** "a, b" or one per line -> ["a", "b"] */
 const splitKeywords = (text) => text.split(/[,\n،]/).map((k) => k.trim()).filter(Boolean);
-const payload = (s) => ({ title: s.title, text: s.text, language: s.language || '', active: s.active, keywords: s.keywords || [] });
+const payload = (s) => ({ title: s.title, text: s.text, language: s.language || '', active: s.active, keywords: s.keywords || [], keyPoints: s.keyPoints || [] });
 
 async function loadScripts() {
   try {
@@ -196,6 +212,7 @@ function openEditor(script) {
     $('title').value = script.title;
     $('text').value = script.text;
     $('keywords').value = (script.keywords || []).join(', ');
+    $('key-points').value = (script.keyPoints || []).join('\n');
     $('language').value = script.language || '';
     $('active').checked = script.active;
   }
@@ -221,7 +238,7 @@ $('script-form').onsubmit = async (e) => {
   e.preventDefault();
   showError('form-error');
   $('btn-save').disabled = true;
-  const body = payload({ title: $('title').value, text: $('text').value, language: $('language').value, active: $('active').checked, keywords: splitKeywords($('keywords').value) });
+  const body = payload({ title: $('title').value, text: $('text').value, language: $('language').value, active: $('active').checked, keywords: splitKeywords($('keywords').value), keyPoints: $('key-points').value.split('\n').map((k) => k.trim()).filter(Boolean) });
   try {
     if (editingId) await api(`/api/admin/scripts/${editingId}`, { method: 'PUT', body });
     else await api('/api/admin/scripts', { method: 'POST', body });

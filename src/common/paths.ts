@@ -9,10 +9,13 @@ export const AUDIO_DIR = join(UPLOADS_DIR, 'audio');
 export const SNAPSHOT_DIR = join(UPLOADS_DIR, 'snapshots');
 export const LESSON_DIR = join(UPLOADS_DIR, 'lessons');
 export const EXAM_DIR = join(UPLOADS_DIR, 'exams');
+/** Video answers to standalone exams */
+export const ANSWER_DIR = join(UPLOADS_DIR, 'answers');
+export const FRAME_DIR = join(UPLOADS_DIR, 'frames');
 export const DATA_DIR = join(STORAGE_DIR, 'data');
 
 export function ensureDirs() {
-  for (const dir of [UPLOADS_DIR, AUDIO_DIR, SNAPSHOT_DIR, LESSON_DIR, EXAM_DIR, DATA_DIR]) {
+  for (const dir of [UPLOADS_DIR, AUDIO_DIR, SNAPSHOT_DIR, LESSON_DIR, EXAM_DIR, ANSWER_DIR, FRAME_DIR, DATA_DIR]) {
     mkdirSync(dir, { recursive: true });
   }
 }

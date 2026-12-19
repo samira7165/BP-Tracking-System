@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Admin · Script Checker</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-  <link rel="preload" href="/fonts/anek-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="/style.css" />
 </head>
 <body class="page-admin">
@@ -26,14 +26,18 @@
     <aside class="side">
       <p class="wordmark">Script <mark>Checker</mark></p>
       <nav aria-label="Admin">
+        <a href="#dashboard" data-view="stats">Dashboard</a>
         <a href="#scripts" data-view="scripts">Scripts <span id="count-scripts" class="count"></span></a>
         <a href="#recordings" data-view="recordings">Recordings <span id="count-recordings" class="count"></span></a>
         <a href="#courses" data-view="courses">Courses <span id="count-courses" class="count"></span></a>
+        <a href="#tests" data-view="tests">Exams <span id="count-tests" class="count"></span></a>
+        <a href="#review" data-view="review">Review <span id="count-review" class="count"></span></a>
         <a href="#settings" data-view="settings">Settings</a>
       </nav>
       <div class="side-foot">
         <a href="/" target="_blank">Open recording page</a>
         <a href="/learn" target="_blank">Open learning page</a>
+        <a href="/exams" target="_blank">Open exams page</a>
         <button id="btn-copy" class="link">Copy link for promoters</button>
         <button id="btn-logout" class="link">Log out</button>
       </div>
@@ -90,6 +94,46 @@
       <section id="view-exam" class="view hidden">
         <a class="back" id="exam-back" href="#courses"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6" /></svg>Back to the course</a>
         <div class="report" id="exam-report"></div>
+      </section>
+
+      <section id="view-stats" class="view hidden">
+        <div class="view-head"><div><h1>Dashboard</h1><p class="view-sub">How brand promoters are doing in the exams</p></div></div>
+        <div class="filters">
+          <select id="dash-division" aria-label="Division"><option value="">All divisions</option></select>
+          <select id="dash-test" aria-label="Exam"><option value="">All exams</option></select>
+        </div>
+        <div id="stats"><p class="empty">Loading…</p></div>
+      </section>
+
+      <section id="view-tests" class="view hidden">
+        <div class="view-head">
+          <div><h1>Exams</h1><p id="tests-summary" class="view-sub"></p></div>
+          <a href="#tests/new" class="btn btn-ink"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>New exam</a>
+        </div>
+        <div id="tests"><p class="empty">Loading…</p></div>
+        <div class="view-head ts-sub-head"><div><h2>Attempts</h2></div></div>
+        <div class="filters">
+          <input id="sub-search" type="search" placeholder="Search by name" aria-label="Search attempts by name" />
+          <select id="sub-test" aria-label="Exam"><option value="">All exams</option></select>
+          <select id="sub-division" aria-label="Division"><option value="">All divisions</option></select>
+          <select id="sub-status" aria-label="Status"><option value="">Any status</option><option value="done">Marked</option><option value="grading">Being marked</option><option value="needs_review">Needs review</option><option value="in_progress">Not sent yet</option></select>
+        </div>
+        <div id="submissions"><p class="empty">Loading…</p></div>
+      </section>
+
+      <section id="view-test" class="view hidden">
+        <a class="back" href="#tests"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6" /></svg>All exams</a>
+        <div id="test-editor"></div>
+      </section>
+
+      <section id="view-submission" class="view hidden">
+        <a class="back" href="#tests"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6" /></svg>All attempts</a>
+        <div id="submission" class="report"></div>
+      </section>
+
+      <section id="view-review" class="view hidden">
+        <div class="view-head"><div><h1>Review</h1><p class="view-sub">Answers the AI could not mark. Open one, check it and set the marks.</p></div></div>
+        <div id="review"><p class="empty">Loading…</p></div>
       </section>
 
       <section id="view-settings" class="view hidden">
@@ -169,6 +213,11 @@
           <p class="field-help">Every recording is checked for these. Missing ones lower the score.</p>
         </div>
         <div class="field">
+          <label for="key-points">Key points (optional)</label>
+          <textarea id="key-points" rows="3" placeholder="One per line, for example:&#10;10% cashback on every payment&#10;Offer ends 31 December"></textarea>
+          <p class="field-help">Shown to brand promoters as a checklist while they record, and ticked off live as they say them.</p>
+        </div>
+        <div class="field">
           <label for="language">Language</label>
           <select id="language">
             <option value="">English or Bangla (auto-detect)</option>
@@ -203,5 +252,6 @@
   <script src="/admin.js"></script>
   <script src="/admin-courses.js"></script>
   <script src="/admin-exams.js"></script>
+  <script src="/admin-tests.js"></script>
 </body>
 </html>

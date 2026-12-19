@@ -1,129 +1,234 @@
-// Recording page: a brand promoter reads one of the admin's scripts, records and sends it.
-// Results are only shown in the admin dashboard. Helpers come from report.js.
+// Record page: a brand promoter reads one of the admin's scripts to the camera and sends it.
+// The AI report is only shown to the admin. Live checks run in the browser only; only the video is sent.
+// Uses $, esc, fmtDate, errorText (report.js), Pace, FillerCounter, RecordState (record/*.js),
+// useMediaDevices, useMicLevel, useRecorder, cameraProblem (record/media.js) and
+// useFaceChecks, useLiveTranscript, useFillerCounter (record/live.js).
 const API = '/api/recordings';
+const MAX_UPLOAD_MB = 200;
+const PERMISSION_HELP = 'https://support.google.com/chrome/answer/2693767';
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
-let stream = null;
-let recorder = null;
-let chunks = [];
-let videoBlob = null;
-let videoName = 'recording.webm';
-let timerId = null;
+const store = {
+  get(k, fallback = null) {
+    try {
+      const v = localStorage.getItem(k);
+      return v === null ? fallback : JSON.parse(v);
+    } catch {
+      return fallback;
+    }
+  },
+  set(k, v) {
+    try {
+      localStorage.setItem(k, JSON.stringify(v));
+    } catch {}
+  },
+};
+
+let state = 'off';
 let scripts = [];
-let recording = false;
-let countdownId = null;
-let sent = true; // false while there is a take that has not been uploaded
-let peak = 0;
-let busy = false;
+let regions = {};
+let me = store.get('sc_bp'); // { name, division, district }
+let take = null; // { file, seconds, url }
+let sent = false;
 
-// ---------- helpers ----------
-function pickMimeType() {
-  const types = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'];
-  return types.find((t) => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || '';
+const devices = useMediaDevices();
+let mic = null;
+let face = null;
+let recorder = null;
+let transcript = null;
+let countFillers = useFillerCounter();
+let countdownTimer = null;
+let tickTimer = null;
+let checks = { face: 'unknown', lighting: 'unknown', quiet: 'unknown', eye: null };
+let words = { lines: [], said: '' };
+
+const script = () => scripts.find((s) => s.id === $('script-select').value);
+const target = () => Pace.targetRange(Pace.countWords(script()?.text || ''));
+
+// ---------- state ----------
+function go(event) {
+  const next = RecordState.next(state, event);
+  if (!next) return false;
+  state = next;
+  render();
+  return true;
 }
 
-const currentScript = () => scripts.find((s) => s.id === $('script-select').value);
-
-const HINTS = {
-  off: '',
-  ready: 'Press the red button. Recording starts after a 3 second countdown.',
-  countdown: 'Get ready. Press stop to cancel.',
-  recording: 'Recording. Press stop when you finish.',
-  review: 'Play it back, then send it or record again.',
-  sent: 'Sent to the admin.',
-  busy: '',
-};
-
-/** The stage shows only the controls for its current state (see style.css). */
-function updateStage(script) {
-  const state = recording ? 'recording' : countdownId ? 'countdown' : busy ? 'busy' : videoBlob ? 'review' : stream ? 'ready' : 'off';
-  $('stage').dataset.state = state;
-  $('hint').textContent = !script && (state === 'ready' || state === 'review') ? 'There is no script to record yet.' : HINTS[state === 'review' && sent ? 'sent' : state];
-  $('submit-label').textContent = busy ? 'Uploading…' : sent && videoBlob ? 'Sent' : 'Send recording';
-  $('retake-label').textContent = sent && videoBlob ? 'Record another' : 'Record again';
-  updateGuide(!!script);
-}
-
-/** Ticks off the steps and highlights the next one. */
-function updateGuide(hasScript) {
-  const done = { details: hasScript && !!$('speaker').value.trim(), record: !!videoBlob, check: !!videoBlob && sent };
-  const next = Object.keys(done).find((k) => !done[k]);
-  for (const k of Object.keys(done)) {
-    $('guide-' + k).className = done[k] ? 'done' : k === next ? 'next' : '';
+function render() {
+  const studio = $('view-studio');
+  studio.dataset.state = state;
+  for (const el of document.querySelectorAll('.rx-btns')) el.hidden = !el.dataset.for.split(' ').includes(state);
+  const step = RecordState.step(state);
+  for (const li of document.querySelectorAll('#view-studio .rx-steps li')) {
+    const s = li.dataset.step;
+    const done = s === 'details' || (s === 'record' && (step === 'review' || step === 'done'));
+    li.className = done ? 'done' : s === step ? 'current' : '';
+    if (s === step) li.setAttribute('aria-current', 'step');
+    else li.removeAttribute('aria-current');
   }
+  const locked = RecordState.locked(state);
+  $('script-select').disabled = locked || !scripts.length;
+  $('cam-select').disabled = locked || !devices.current();
+  $('mic-select').disabled = locked || !devices.current();
+  $('file-input').disabled = locked;
+  $('btn-record').disabled = state !== 'ready' || !script();
+  const live = state === 'recording' || state === 'paused';
+  $('rec-pill').hidden = !live;
+  $('rec-progress').hidden = !live;
+  $('live-hints').hidden = !live;
+  $('countdown').hidden = state !== 'countdown';
+  $('preview').hidden = state === 'review' || state === 'sending';
+  $('playback').hidden = !(state === 'review' || state === 'sending');
+  $('review-meta').hidden = $('playback').hidden;
+  $('devices').hidden = state === 'review' || state === 'sending';
+  $('checks').hidden = state === 'review' || state === 'sending';
+  $('check-note').hidden = $('checks').hidden;
+  $('pause-label').textContent = state === 'paused' ? 'Resume' : 'Pause';
+  $('pause-icon').setAttribute('d', state === 'paused' ? 'M8 5v14l11-7z' : 'M9 5v14M15 5v14');
+  $('btn-send').disabled = state === 'sending';
+  $('btn-rerecord').disabled = state === 'sending';
+  $('send-label').textContent = state === 'sending' ? 'Sending…' : 'Send for evaluation';
+  $('upload').hidden = !(state === 'sending' || $('upload').dataset.failed);
+  $('script-card').dataset.mode = live && $('chk-prompter').checked ? 'prompter' : 'read';
+  $('prompter-head').hidden = !live;
+  $('script-meta').hidden = live;
+  updateCameraChip();
+  $('view-studio').hidden = state === 'sent' || !me || !$('view-details').hidden;
+  $('view-sent').hidden = state !== 'sent';
+  $('info').textContent = INFO[state] ?? '';
+  if (!live) renderScriptLines(-1);
 }
 
-// ---------- your name (remembered on this device) ----------
-try {
-  $('speaker').value = localStorage.getItem('sc_speaker') || '';
-} catch {}
-
-$('speaker').oninput = () => {
-  const name = $('speaker').value.trim();
-  try {
-    localStorage.setItem('sc_speaker', name);
-  } catch {}
-  if (name) showNameError('');
-  updateGuide(!!currentScript());
+const INFO = {
+  off: 'You can re-record before sending. A 3-second countdown starts when you press record.',
+  ready: 'You can re-record before sending. A 3-second countdown starts when you press record.',
+  countdown: 'Get ready…',
+  recording: 'Live hints are only a guide. The full AI check runs after you send.',
+  paused: 'Paused. Resume when you are ready, or stop to review.',
+  review: 'Watch it back. Send it when you are happy, or record again.',
+  sending: 'Keep this page open until the upload finishes.',
 };
 
-function showNameError(message) {
-  $('speaker-error').textContent = message;
-  $('speaker-error').classList.toggle('hidden', !message);
-  $('speaker').setAttribute('aria-invalid', message ? 'true' : 'false');
-}
-
-// Leaving now would lose a take that has not been sent
+// Leaving now would lose a take that was not sent
 window.addEventListener('beforeunload', (e) => {
-  if (recording || (videoBlob && !sent)) e.preventDefault();
+  if (state === 'recording' || state === 'paused' || state === 'sending' || (take && !sent)) e.preventDefault();
 });
+// Turn the camera off when the page goes away
+window.addEventListener('pagehide', stopEverything);
 
-function updateButtons() {
-  const script = currentScript();
-  $('btn-record').disabled = !(stream && script) || recording || !!countdownId || !!videoBlob;
-  $('btn-retake').disabled = !videoBlob || recording || busy;
-  $('btn-stop').disabled = !(recording || countdownId);
-  $('btn-submit').disabled = !(videoBlob && script) || sent || recording || busy;
-  $('file-input').disabled = recording || !!countdownId || busy;
-  // The take belongs to the selected script, so don't let it change mid-recording.
-  $('script-select').disabled = recording || !!countdownId || busy || !scripts.length;
-  updateStage(script);
+function stopEverything() {
+  face?.stop();
+  mic?.stop();
+  transcript?.stop();
+  devices.stop();
+  face = mic = null;
 }
 
-// ---------- scripts (written by the admin) ----------
+// ---------- details (until there are accounts) ----------
+function showWho() {
+  $('who').hidden = !me;
+  if (!me) return;
+  $('who-name').textContent = me.name;
+  $('who-meta').textContent = `BP · ${me.district} territory`;
+  $('who-initials').textContent = me.name.split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() || '').join('');
+  $('who').setAttribute('aria-label', `${me.name}, ${me.district}. Change your details`);
+}
+
+function showDetails() {
+  $('view-details').hidden = false;
+  $('view-studio').hidden = true;
+  $('view-sent').hidden = true;
+  let oldName = '';
+  try {
+    oldName = localStorage.getItem('sc_speaker') || ''; // the name field of the old page
+  } catch {}
+  $('d-name').value = me?.name || oldName;
+  if (me?.division) {
+    $('d-division').value = me.division;
+    fillDistricts(me.district);
+  }
+  $('d-name').focus();
+}
+
+function fillDistricts(selected) {
+  const list = regions[$('d-division').value] || [];
+  $('d-district').disabled = !list.length;
+  $('d-district').innerHTML = `<option value="">${list.length ? 'Choose…' : 'Choose a division first'}</option>` + list.map((d) => `<option ${d === selected ? 'selected' : ''}>${esc(d)}</option>`).join('');
+}
+$('d-division').onchange = () => fillDistricts();
+
+$('details-form').onsubmit = (e) => {
+  e.preventDefault();
+  const d = { name: $('d-name').value.trim().replace(/\s+/g, ' '), division: $('d-division').value, district: $('d-district').value };
+  const problem = !d.name ? 'Enter your full name.' : !d.division || !d.district ? 'Choose your division and district.' : '';
+  $('details-error').textContent = problem;
+  $('details-error').hidden = !problem;
+  if (problem) return;
+  me = d;
+  store.set('sc_bp', me);
+  showWho();
+  $('view-details').hidden = true;
+  render();
+  $('btn-camera').focus();
+};
+
+$('who').onclick = () => {
+  if (RecordState.locked(state)) return;
+  showDetails();
+};
+
+// ---------- scripts ----------
 /**
- * The script as HTML with every keyword marked. Longer keywords win ("10% cashback" before
- * "cashback"). A keyword must start a word; English ones must also end it (an "s" may follow).
+ * The text as HTML with every keyword marked. Longer keywords win ("10% cashback" before "cashback").
+ * A keyword must start a word; English ones must also end it (an "s" may follow).
  */
 function markKeywords(text, keywords) {
-  const words = [...new Set(keywords.map((k) => k.trim()).filter(Boolean))].sort((a, b) => b.length - a.length);
-  if (!words.length) return esc(text);
-  const pattern = words
+  const list = [...new Set(keywords.map((k) => k.trim()).filter(Boolean))].sort((a, b) => b.length - a.length);
+  const t = text.normalize('NFC');
+  if (!list.length) return esc(t);
+  const pattern = list
     .map((k) => {
       const escaped = k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
-      // Bangla: mark the whole word with its ending (বিকাশে), so no vowel sign is cut off
       return /\p{Script=Bengali}$/u.test(k) ? `${escaped}[\\p{L}\\p{M}]*` : `${escaped}(?:s|es)?(?![\\p{L}\\p{N}\\p{M}])`;
     })
     .join('|');
   const re = new RegExp(`(?<![\\p{L}\\p{N}\\p{M}])(?:${pattern})`, 'giu');
   let html = '';
   let last = 0;
-  for (const m of text.normalize('NFC').matchAll(re)) {
-    html += esc(text.normalize('NFC').slice(last, m.index)) + `<mark class="kw">${esc(m[0])}</mark>`;
+  for (const m of t.matchAll(re)) {
+    html += esc(t.slice(last, m.index)) + `<mark>${esc(m[0])}</mark>`;
     last = m.index + m[0].length;
   }
-  return html + esc(text.normalize('NFC').slice(last));
+  return html + esc(t.slice(last));
 }
 
+const LANGUAGE = { en: 'In English', bn: 'In Bangla' };
+
 function showScript() {
-  const script = currentScript();
-  const keywords = script?.keywords || [];
-  $('script-title').textContent = script ? script.title : 'Your script';
-  if (script) $('script-text').innerHTML = markKeywords(script.text, keywords);
-  else $('script-text').textContent = 'The script you should say will appear here.';
-  $('script-keywords').classList.toggle('hidden', !keywords.length);
-  $('keyword-list').innerHTML = keywords.map((k) => `<li>${esc(k)}</li>`).join('');
-  $('script-scroll').scrollTop = 0;
-  updateButtons();
+  const s = script();
+  if (!s) {
+    $('script-text').innerHTML = `<p class="rx-empty">${scripts.length ? '' : 'No scripts are available yet. Ask your trainer to add one, then reload this page.'}</p>`;
+    $('script-meta').textContent = '';
+    $('points-wrap').hidden = true;
+    $('chip-target').hidden = true;
+    render();
+    return;
+  }
+  const n = Pace.countWords(s.text);
+  const t = target();
+  $('script-meta').textContent = `${Pace.durationLabel(t.estimate)} · ${n} words · ${LANGUAGE[s.language] || 'English or Bangla'}`;
+  $('chip-target').textContent = `Target ${Pace.rangeLabel(t)}`;
+  $('chip-target').hidden = false;
+  words.lines = Pace.scriptLines(s.text);
+  $('script-text').innerHTML = words.lines.map((l, i) => `<span class="rx-line" data-i="${i}">${markKeywords(l, s.keywords || [])}</span>`).join(' ');
+  $('script-text').scrollTop = 0;
+  const points = s.keyPoints || [];
+  $('points-wrap').hidden = !points.length;
+  $('points').innerHTML = points.map((p, i) => `<li data-i="${i}"><i aria-hidden="true"></i><span>${esc(p)}</span><span class="sr" data-sr></span></li>`).join('');
+  $('rec-goal').textContent = Pace.rangeLabel(t);
+  const takes = store.get('sc_take_counts', {});
+  $('eyebrow').textContent = `Practice · ${s.title} · Take ${(takes[s.id] || 0) + 1}`;
+  render();
 }
 
 async function loadScripts() {
@@ -132,250 +237,449 @@ async function loadScripts() {
     const res = await fetch('/api/scripts');
     if (!res.ok) throw new Error(res.statusText);
     scripts = await res.json();
-    $('script-note').textContent = scripts.length ? '' : 'No scripts are available yet. Ask your admin to add one, then reload this page.';
-  } catch (e) {
-    $('script-note').textContent = 'Could not load the scripts. Reload the page to try again.';
+  } catch {
+    scripts = [];
+    toast('Could not load the scripts. Reload the page to try again.', true);
   }
-  $('script-select').innerHTML = scripts.map((s) => `<option value="${esc(s.id)}">${esc(s.title)}</option>`).join('');
+  $('script-select').innerHTML = scripts.length ? scripts.map((s) => `<option value="${esc(s.id)}">${esc(s.title)}</option>`).join('') : '<option value="">No scripts yet</option>';
+  const last = store.get('sc_script');
   if (scripts.some((s) => s.id === selected)) $('script-select').value = selected;
+  else if (scripts.some((s) => s.id === last)) $('script-select').value = last;
   showScript();
 }
-$('script-select').onchange = showScript;
-loadScripts();
+$('script-select').onchange = () => {
+  store.set('sc_script', $('script-select').value);
+  showScript();
+};
 
-// ---------- camera + recording ----------
-function cameraProblem(e) {
-  if (!navigator.mediaDevices) return 'The camera only works on http://localhost or https:// addresses.';
-  const known = {
-    NotAllowedError: 'Camera access is blocked. Allow the camera and microphone for this site in your browser, then try again.',
-    NotFoundError: 'No camera or microphone was found. Connect one and try again.',
-    NotReadableError: 'Another app is using your camera or microphone. Close it and try again.',
-  };
-  return known[e.name] || 'Could not open the camera: ' + e.message;
+// Text size, remembered on this device
+const SIZES = [15, 17, 19, 21, 24, 28];
+let size = SIZES.includes(store.get('sc_script_size')) ? store.get('sc_script_size') : 19;
+function applySize() {
+  $('script-card').style.setProperty('--script-size', `${size}px`);
+  $('btn-smaller').disabled = size === SIZES[0];
+  $('btn-bigger').disabled = size === SIZES.at(-1);
+  store.set('sc_script_size', size);
 }
+$('btn-smaller').onclick = () => {
+  size = SIZES[Math.max(0, SIZES.indexOf(size) - 1)];
+  applySize();
+};
+$('btn-bigger').onclick = () => {
+  size = SIZES[Math.min(SIZES.length - 1, SIZES.indexOf(size) + 1)];
+  applySize();
+};
+$('chk-prompter').checked = store.get('sc_prompter', true);
+$('chk-prompter').onchange = () => {
+  store.set('sc_prompter', $('chk-prompter').checked);
+  render();
+};
+applySize();
 
-$('btn-camera').onclick = async () => {
-  $('camera-error').classList.add('hidden');
+// ---------- camera, microphone and checks ----------
+async function openCamera(ids) {
+  $('camera-error').hidden = true;
+  $('btn-camera').disabled = true;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ video: { width: 1280, height: 720 }, audio: true });
+    const stream = await devices.open(ids);
     const v = $('preview');
     v.srcObject = stream;
     v.muted = true;
-    v.controls = false;
-    $('btn-camera').disabled = true;
-    watchMic();
-    updateButtons();
+    await fillDeviceLists();
+    startChecks(stream);
+    if (state === 'off') go('cameraOn');
+    else render();
   } catch (e) {
-    $('camera-error').textContent = cameraProblem(e);
-    $('camera-error').classList.remove('hidden');
-  }
-};
-
-/** Moves the level bar so the speaker can see the microphone works. */
-function watchMic() {
-  try {
-    const ctx = new AudioContext();
-    const analyser = ctx.createAnalyser();
-    ctx.createMediaStreamSource(stream).connect(analyser);
-    const data = new Float32Array(analyser.fftSize);
-    setInterval(() => {
-      analyser.getFloatTimeDomainData(data);
-      let level = 0;
-      for (const x of data) level = Math.max(level, Math.abs(x));
-      peak = Math.max(peak, level);
-      // Square root so normal speech fills a visible part of the bar
-      $('mic-level').style.transform = `scaleX(${Math.min(1, Math.sqrt(level)).toFixed(2)})`;
-    }, 100);
-  } catch {
-    document.querySelector('.mic').classList.add('hidden');
-    peak = 1; // cannot measure, so never warn about silence
+    const p = cameraProblem(e);
+    $('camera-error').innerHTML = esc(p.message) + (p.blocked ? ` <a href="${PERMISSION_HELP}" target="_blank" rel="noopener">How to allow the camera</a>` : '');
+    $('camera-error').hidden = false;
+    if (state !== 'off') toast(p.message, true);
+  } finally {
+    $('btn-camera').disabled = false;
   }
 }
+$('btn-camera').onclick = () => openCamera();
 
+async function fillDeviceLists() {
+  const { cameras, mics } = await devices.list();
+  const ids = devices.ids();
+  const fill = (id, list, current) => ($(id).innerHTML = list.map((d) => `<option value="${esc(d.id)}" ${d.id === current ? 'selected' : ''}>${esc(d.label)}</option>`).join(''));
+  fill('cam-select', cameras, ids.cameraId);
+  fill('mic-select', mics, ids.micId);
+}
+// Switching re-opens the stream with the chosen devices
+$('cam-select').onchange = $('mic-select').onchange = () => openCamera({ cameraId: $('cam-select').value, micId: $('mic-select').value });
+
+function startChecks(stream) {
+  mic?.stop();
+  face?.stop();
+  mic = useMicLevel(stream, ({ level, background }) => {
+    const bars = Math.round(level * 5);
+    $('meter').setAttribute('aria-valuenow', bars);
+    $('meter').querySelectorAll('i').forEach((b, i) => b.classList.toggle('on', i < bars));
+    if (background !== null && state !== 'recording') setCheck('quiet', background < 0.02 ? 'pass' : 'warn');
+  });
+  if (!mic.supported) $('meter').hidden = true;
+  face = useFaceChecks($('preview'), (r) => {
+    setCheck('lighting', r.lighting);
+    setCheck('face', r.face);
+    checks.eye = r.eye;
+    $('outline').classList.toggle('ok', r.face === 'pass');
+    if (state === 'recording') updateEye();
+  });
+}
+
+const CHECK_TEXT = {
+  face: { pass: 'passed', warn: 'move so your face is inside the outline', unknown: 'checking', unavailable: 'not available on this device' },
+  lighting: { pass: 'passed', warn: 'too dark, find more light', unknown: 'checking' },
+  quiet: { pass: 'passed', warn: 'background noise, find a quieter spot', unknown: 'checking' },
+  product: { pass: 'ticked', unknown: 'not ticked' },
+};
+
+function setCheck(name, status) {
+  checks[name] = status;
+  const el = document.querySelector(`[data-check="${name}"]`);
+  if (!el || el.dataset.status === status) return;
+  el.dataset.status = status;
+  el.querySelector('[data-sr]') && (el.querySelector('[data-sr]').textContent = `: ${CHECK_TEXT[name][status] || status}`);
+  el.title = CHECK_TEXT[name][status] || '';
+  updateCheckNote();
+}
+$('chk-product').onchange = () => setCheck('product', $('chk-product').checked ? 'pass' : 'unknown');
+
+function updateCheckNote() {
+  const warn = ['face', 'lighting', 'quiet'].filter((k) => checks[k] === 'warn').map((k) => CHECK_TEXT[k].warn);
+  $('check-note').textContent = warn.length ? `Tip: ${warn.join('; ')}. You can still record.` : '';
+}
+
+function updateCameraChip() {
+  const text = { off: 'Camera off', ready: 'Camera on', countdown: 'Get ready', recording: 'REC', paused: 'Paused', review: 'Your take', sending: 'Your take' }[state] || '';
+  $('chip-cam').dataset.kind = state === 'recording' ? 'rec' : state === 'off' ? 'off' : 'on';
+  if (state !== 'recording') $('chip-cam-text').textContent = text;
+}
+
+// ---------- recording ----------
 $('btn-record').onclick = () => {
-  let left = 3;
-  const show = () => ($('countdown').textContent = left);
-  show();
-  $('countdown').classList.remove('hidden');
-  countdownId = setInterval(() => {
-    left -= 1;
-    if (left) return show();
-    endCountdown();
-    startRecording();
-  }, 1000);
-  updateButtons();
-  // A report opening mid-recording would be distracting
-  watching = null;
-  $('progress').classList.add('hidden');
-  $('btn-stop').focus();
+  if (!go('record')) return;
+  const warn = ['face', 'lighting', 'quiet'].filter((k) => checks[k] === 'warn');
+  if (warn.length) $('info').textContent = `Heads up: ${warn.map((k) => CHECK_TEXT[k].warn).join('; ')}. Recording anyway.`;
+  countdown();
 };
 
-function endCountdown() {
-  clearInterval(countdownId);
-  countdownId = null;
-  $('countdown').classList.add('hidden');
+function countdown() {
+  let left = 3;
+  const show = () => {
+    $('countdown').textContent = left;
+    $('countdown').classList.remove('pop');
+    void $('countdown').offsetWidth; // restart the animation
+    $('countdown').classList.add('pop');
+  };
+  show();
+  clearInterval(countdownTimer);
+  countdownTimer = setInterval(() => {
+    left--;
+    if (left > 0) return show();
+    clearInterval(countdownTimer);
+    countdownTimer = null;
+    if (go('countdownDone')) startRecording();
+  }, 1000);
 }
+
+$('btn-cancel').onclick = () => {
+  clearInterval(countdownTimer);
+  go('cancel');
+};
 
 function startRecording() {
-  chunks = [];
-  peak = 0;
-  const mimeType = pickMimeType();
-  recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
-  recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
-  recorder.onstop = () => {
-    // Drop ";codecs=vp9,opus": the comma makes the server's upload parser reject the file.
-    const type = (recorder.mimeType || 'video/webm').split(';')[0];
-    videoBlob = new Blob(chunks, { type });
-    videoName = type.includes('mp4') ? 'recording.mp4' : 'recording.webm';
-    const v = $('preview');
-    v.srcObject = null;
-    v.src = URL.createObjectURL(videoBlob);
-    v.muted = false;
-    v.controls = true;
-    recording = false;
-    sent = false;
-    updateButtons();
-  };
-  recorder.start(1000);
-  recording = true;
-
-  const started = Date.now();
-  $('timer').textContent = '00:00';
-  $('rec-badge').classList.remove('hidden');
-  timerId = setInterval(() => {
-    const sec = (Date.now() - started) / 1000;
-    $('timer').textContent = fmtTime(sec);
-    if (sec > 4) $('hint').textContent = peak < 0.01 ? 'We cannot hear you. Check your microphone.' : HINTS.recording;
-  }, 500);
-
-  updateButtons();
+  const s = script();
+  recorder = useRecorder(devices.current(), { onStop: finishTake });
+  mic?.resetPeak();
+  transcript?.stop();
+  transcript = useLiveTranscript(s.language, () => updateLive());
+  transcript.reset?.();
+  words.said = '';
+  document.querySelectorAll('#points li').forEach((li) => li.removeAttribute('data-done'));
+  recorder.start();
+  transcript.start();
+  $('hint-pace').hidden = $('hint-fillers').hidden = !transcript.supported;
+  $('hint-eye').hidden = true;
+  const t = target();
+  $('rec-min').style.left = `${(t.min / t.max) * 100}%`;
+  clearInterval(tickTimer);
+  tickTimer = setInterval(tick, 250);
+  tick();
 }
 
-$('btn-stop').onclick = () => {
-  if (countdownId) {
-    endCountdown();
-    updateButtons();
-    return;
+function tick() {
+  if (!recorder) return;
+  const sec = recorder.elapsed();
+  const t = target();
+  const time = Pace.clock(sec);
+  $('rec-pill-time').textContent = time;
+  $('chip-cam-text').textContent = `REC ${time}`;
+  $('rec-elapsed').textContent = time;
+  $('rec-fill').style.width = `${Math.min(100, (sec / t.max) * 100)}%`;
+  $('rec-fill').classList.toggle('ok', sec >= t.min);
+  if (state === 'recording') updateLive();
+  if (sec >= t.limit && state === 'recording') {
+    toast(`Recording stopped at the ${Pace.clock(t.limit)} limit.`);
+    stopRecording('limit');
   }
-  recorder?.stop();
-  clearInterval(timerId);
-  $('rec-badge').classList.add('hidden');
+}
+
+/** Pace, fillers, eye contact, key points and the teleprompter line. */
+function updateLive() {
+  if (!recorder) return;
+  const sec = recorder.elapsed();
+  const text = transcript?.supported && !transcript.failed ? transcript.text() : '';
+  const spoken = Pace.countWords(text);
+  if (transcript?.supported && !transcript.failed) {
+    const wpm = Pace.wordsPerMinute(spoken, sec);
+    const rating = Pace.paceRating(wpm);
+    hint('hint-pace', rating === null ? 'Pace: listening…' : `Pace ${wpm} wpm · ${rating === 'good' ? 'good' : rating === 'slow' ? 'a bit slow' : 'a bit fast'}`, rating === null ? '' : rating === 'good' ? 'good' : 'watch');
+    const f = countFillers(text);
+    hint('hint-fillers', `Filler words ${f.count}${f.count > 3 ? ' · try to pause instead' : ''}`, f.count > 3 ? 'watch' : 'good');
+  } else if (transcript?.failed) {
+    $('hint-pace').hidden = $('hint-fillers').hidden = true;
+  }
+  updateEye();
+  // Teleprompter: follow what was said when the browser can hear it, otherwise move at a normal pace
+  const byTime = Math.floor((sec / 60) * Pace.SCRIPT_WPM);
+  const line = Pace.lineAt(words.lines, text ? Math.max(spoken, byTime * 0.6) : byTime);
+  renderScriptLines(line);
+  // Key points said so far
+  const items = [...document.querySelectorAll('#points li')];
+  const points = script()?.keyPoints || [];
+  let current = -1;
+  items.forEach((li, i) => {
+    if (!li.dataset.done && text && Pace.keyPointSaid(points[i], text)) li.dataset.done = '1';
+    if (current < 0 && !li.dataset.done) current = i;
+    li.classList.toggle('now', i === current);
+    li.querySelector('[data-sr]').textContent = li.dataset.done ? ' (said)' : i === current ? ' (next)' : '';
+  });
+  const done = items.filter((li) => li.dataset.done).length;
+  $('prompter-head').textContent = items.length ? `Point ${Math.min(done + 1, items.length)} of ${items.length}${done === items.length ? ' · all said' : ''}` : `Line ${line + 1} of ${words.lines.length}`;
+}
+
+function hint(id, text, kind) {
+  const el = $(id);
+  el.hidden = false;
+  el.textContent = text;
+  el.dataset.kind = kind;
+}
+
+function updateEye() {
+  if (state !== 'recording') return;
+  if (!checks.eye) return void ($('hint-eye').hidden = true);
+  hint('hint-eye', checks.eye === 'steady' ? 'Eye contact · steady' : 'Eye contact · looking away', checks.eye === 'steady' ? 'good' : 'watch');
+}
+
+let lastLine = -2;
+function renderScriptLines(current) {
+  if (current === lastLine) return;
+  lastLine = current;
+  for (const el of $('script-text').querySelectorAll('.rx-line')) {
+    const i = Number(el.dataset.i);
+    el.classList.toggle('past', current >= 0 && i < current);
+    el.classList.toggle('now', i === current);
+  }
+  if (current >= 0 && $('script-card').dataset.mode === 'prompter') {
+    const el = $('script-text').querySelector(`.rx-line[data-i="${current}"]`);
+    const box = $('script-text');
+    if (el) box.scrollTo({ top: el.offsetTop - box.clientHeight / 3, behavior: reducedMotion.matches ? 'auto' : 'smooth' });
+  }
+}
+
+$('btn-pause').onclick = () => {
+  if (state === 'recording' && go('pause')) {
+    recorder.pause();
+    transcript?.pause();
+  } else if (state === 'paused' && go('resume')) {
+    recorder.resume();
+    transcript?.start();
+  }
 };
 
-$('btn-retake').onclick = () => {
-  videoBlob = null;
-  sent = true;
-  const v = $('preview');
-  v.removeAttribute('src');
-  v.controls = false;
-  v.muted = true;
-  v.srcObject = stream;
-  $('file-input').value = '';
-  $('progress').classList.add('hidden');
-  watching = null;
-  updateButtons();
+$('btn-stop').onclick = () => stopRecording('stop');
+
+function stopRecording(event) {
+  clearInterval(tickTimer);
+  transcript?.stop();
+  if (go(event)) recorder?.stop();
+}
+
+$('btn-restart').onclick = () => {
+  const wasRecording = state === 'recording';
+  if (wasRecording) recorder.pause();
+  const d = $('confirm-restart');
+  d.returnValue = '';
+  d.showModal();
+  d.addEventListener(
+    'close',
+    () => {
+      if (d.returnValue !== 'yes') {
+        if (wasRecording) recorder.resume();
+        return;
+      }
+      clearInterval(tickTimer);
+      transcript?.stop();
+      recorder.cancel();
+      recorder = null;
+      if (go('restart')) countdown();
+    },
+    { once: true },
+  );
 };
 
-$('file-input').onchange = (e) => {
-  const f = e.target.files[0];
-  if (!f) return;
-  videoBlob = f;
-  videoName = f.name;
+/** The recorder made a file: show it for review. */
+function finishTake(file, seconds) {
+  recorder = null;
+  setTake(file, seconds);
+  if (mic && mic.peak() < 0.01) $('info').textContent = 'We could hardly hear you. Check the microphone, then record again.';
+}
+
+function setTake(file, seconds) {
+  if (take?.url) URL.revokeObjectURL(take.url);
+  take = { file, seconds, url: URL.createObjectURL(file) };
   sent = false;
-  const v = $('preview');
-  v.srcObject = null;
-  v.src = URL.createObjectURL(f);
-  v.muted = false;
-  v.controls = true;
-  updateButtons();
-};
-
-// ---------- upload ----------
-/** kind: '' while uploading, 'ok' or 'bad' afterwards. */
-function showProgress(text, kind = '', percent = 100) {
-  $('progress').className = `progress ${kind}`;
-  $('progress-text').textContent = text;
-  $('upload-fill').style.width = percent + '%';
+  delete $('upload').dataset.failed;
+  const v = $('playback');
+  v.src = take.url;
+  $('review-meta').innerHTML = `<span><b>${seconds ? Pace.clock(seconds) : '–'}</b> long</span><span><b>${(file.size / 1024 / 1024).toFixed(1)} MB</b></span>${seconds && seconds < target().min ? `<span class="rx-warn">Shorter than the ${Pace.rangeLabel(target())} target</span>` : ''}`;
+  render();
 }
 
-$('btn-submit').onclick = () => {
-  if (!$('speaker').value.trim()) {
-    showNameError('Enter your name before you send this recording.');
-    $('speaker').focus();
-    return;
-  }
+// ---------- upload a file instead ----------
+$('file-input').onchange = async (e) => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  if (!file.type.startsWith('video/')) return toast('Choose a video file.', true);
+  if (file.size > MAX_UPLOAD_MB * 1024 * 1024) return toast(`This video is too big. The limit is ${MAX_UPLOAD_MB} MB.`, true);
+  const seconds = await videoLength(file);
+  if (seconds && seconds > target().limit) return toast(`This video is ${Pace.clock(seconds)} long. The limit for this script is ${Pace.clock(target().limit)}.`, true);
+  if (go('upload')) setTake(file, seconds);
+};
+
+/** Length of a video file in seconds, or 0 when the browser cannot tell. */
+function videoLength(file) {
+  return new Promise((resolve) => {
+    const v = document.createElement('video');
+    const url = URL.createObjectURL(file);
+    const done = (sec) => {
+      URL.revokeObjectURL(url);
+      resolve(Number.isFinite(sec) ? sec : 0);
+    };
+    v.preload = 'metadata';
+    v.onloadedmetadata = () => done(v.duration);
+    v.onerror = () => done(0);
+    setTimeout(() => done(0), 5000);
+    v.src = url;
+  });
+}
+
+// ---------- review and send ----------
+$('btn-rerecord').onclick = () => {
+  $('playback').pause();
+  go(devices.current() ? 'rerecord' : 'rerecordNoCamera');
+};
+
+$('btn-send').onclick = send;
+
+/** Sends the take with the existing recordings API (one form, upload progress shown, retry on failure). */
+function send() {
+  const s = script();
+  if (!take || !s || !me) return;
+  if (!go('send')) return;
+  $('playback').pause();
+  delete $('upload').dataset.failed;
   const form = new FormData();
-  const script = currentScript();
-  form.append('scriptId', script.id);
-  form.append('scriptVersion', script.updatedAt);
-  form.append('speaker', $('speaker').value.trim());
-  form.append('video', videoBlob, videoName);
-
-  showProgress('Sending…', '', 0);
-  $('progress').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  watching = null;
-  busy = true;
-  updateButtons();
-
-  const failed = (message) => {
-    showProgress(message, 'bad');
-    busy = false;
-    updateButtons();
-  };
-
-  // XHR so we can show upload %
+  form.append('scriptId', s.id);
+  form.append('scriptVersion', s.updatedAt);
+  form.append('speaker', me.name);
+  form.append('video', take.file, take.file.name || 'pitch.webm');
+  progress('Sending… 0%', 0);
   const xhr = new XMLHttpRequest();
   xhr.open('POST', API);
-  xhr.upload.onprogress = (e) => {
-    if (!e.lengthComputable) return;
-    const percent = Math.round((e.loaded / e.total) * 100);
-    showProgress(`Sending… ${percent}%`, '', percent);
-  };
+  xhr.upload.onprogress = (e) => e.lengthComputable && progress(`Sending… ${Math.round((e.loaded / e.total) * 100)}%`, (e.loaded / e.total) * 100);
   xhr.onload = () => {
     let body = {};
-    try { body = JSON.parse(xhr.responseText); } catch {}
+    try {
+      body = JSON.parse(xhr.responseText);
+    } catch {}
     if (xhr.status >= 300) {
-      failed(xhr.status === 413 ? 'This video is too big to send. Record a shorter one.' : errorText(body, 'Sending did not work. Try again.'));
-      // Script edited or withdrawn by the admin: load the current version, keep the recording.
+      failed(xhr.status === 413 ? 'This video is too big to send. Record a shorter one.' : errorText(body, 'Sending did not work.'));
+      // Script changed or withdrawn by the admin: load the current version, keep the take
       if (xhr.status === 404 || xhr.status === 409) loadScripts();
       return;
     }
     sent = true;
-    busy = false;
-    updateButtons();
+    const counts = store.get('sc_take_counts', {});
+    counts[s.id] = (counts[s.id] || 0) + 1;
+    store.set('sc_take_counts', counts);
     saveTakes([body.id, ...takes]);
     takeRecs[body.id] = body;
-    watching = body.id;
-    showProgress('Sent. The admin will review your recording.', 'ok');
     refreshTakes();
+    $('upload').hidden = true;
+    go('sent');
+    window.scrollTo({ top: 0, behavior: reducedMotion.matches ? 'auto' : 'smooth' });
+    $('sent-title').focus?.();
   };
-  xhr.onerror = () => failed('Sending did not work. Check your internet connection, then press Send recording again.');
+  xhr.onerror = () => failed('Sending did not work. Check your internet connection.');
   xhr.send(form);
+}
+
+function progress(text, percent) {
+  $('upload').hidden = false;
+  $('upload').classList.remove('bad');
+  $('upload-text').textContent = text;
+  $('upload-fill').style.width = `${percent}%`;
+}
+
+function failed(message) {
+  go('failed');
+  $('upload').dataset.failed = '1';
+  $('upload').hidden = false;
+  $('upload').classList.add('bad');
+  $('upload-text').innerHTML = `${esc(message)} <button type="button" class="link" id="btn-retry">Try again</button>`;
+  $('btn-retry').onclick = send;
+}
+
+$('btn-again').onclick = () => {
+  if (take?.url) URL.revokeObjectURL(take.url);
+  take = null;
+  $('playback').removeAttribute('src');
+  showScript();
+  go(devices.current() ? 'again' : 'againNoCamera');
 };
 
-// ---------- your recordings: did they arrive, remembered on this device ----------
+let toastTimer = null;
+function toast(message, isError = false) {
+  clearTimeout(toastTimer);
+  $('toast').textContent = message;
+  $('toast').classList.toggle('toast-error', isError);
+  $('toast').classList.add('show');
+  toastTimer = setTimeout(() => $('toast').classList.remove('show'), isError ? 6000 : 3500);
+}
+
+// ---------- your recordings: did they arrive (remembered on this device) ----------
 // The server only tells: checking, received, or retake (with the reason)
 const isFinished = (rec) => !!rec && rec.status !== 'checking';
-let takes = []; // recording ids, newest first
-const takeRecs = {}; // id -> latest known recording
-let watching = null; // the recording shown in the progress panel
+let takes = [];
+const takeRecs = {};
 let refreshing = false;
 let refreshId = null;
-
-try {
-  const saved = JSON.parse(localStorage.getItem('sc_takes') || '[]');
+{
+  const saved = store.get('sc_takes', []);
   if (Array.isArray(saved)) takes = saved.filter((id) => typeof id === 'string');
-} catch {}
+}
 
 function saveTakes(ids) {
   // Keep the latest 10, and everything that is not settled yet
   takes = ids.filter((id, n) => n < 10 || !isFinished(takeRecs[id]));
-  try {
-    localStorage.setItem('sc_takes', JSON.stringify(takes));
-  } catch {}
+  store.set('sc_takes', takes);
 }
 
-/** Asks the server about every unsettled recording, until all are settled. */
 async function refreshTakes() {
   if (refreshing) return;
   refreshing = true;
@@ -392,26 +696,21 @@ async function refreshTakes() {
   }
   refreshing = false;
   renderTakes();
-  if (takeRecs[watching]?.status === 'retake') {
-    showProgress(takeRecs[watching].message, 'bad');
-    watching = null;
-  }
   if (takes.some((id) => !isFinished(takeRecs[id]))) refreshId = setTimeout(refreshTakes, 4000);
 }
 
 let takesHtml = '';
 function renderTakes() {
   const known = takes.map((id) => takeRecs[id]).filter(Boolean);
-  $('takes').classList.toggle('hidden', !known.length);
+  $('takes').hidden = !known.length;
   const html = known
     .map(
       (rec) => `<li>
-        <div class="take-name"><b>${esc(rec.title || 'Untitled')}</b><span>${fmtDate(rec.createdAt)}</span></div>
-        ${rec.status === 'retake' ? `<span class="take-bad">${esc(rec.message)}</span>` : '<span class="take-ok">Sent</span>'}
+        <div class="rx-take-name"><b>${esc(rec.title || 'Untitled')}</b><span>${fmtDate(rec.createdAt)}</span></div>
+        ${rec.status === 'retake' ? `<span class="rx-take-bad">${esc(rec.message)}</span>` : rec.status === 'checking' ? '<span class="rx-take-wait">Being checked…</span>' : '<span class="rx-take-ok">Sent</span>'}
       </li>`,
     )
     .join('');
-  // Leave the list alone when nothing changed
   if (html !== takesHtml) $('takes-list').innerHTML = takesHtml = html;
 }
 
@@ -420,4 +719,17 @@ $('btn-clear-takes').onclick = () => {
   renderTakes();
 };
 
-refreshTakes();
+// ---------- start ----------
+(async () => {
+  try {
+    regions = await (await fetch('/api/regions')).json();
+  } catch {
+    regions = {};
+  }
+  $('d-division').innerHTML = '<option value="">Choose…</option>' + Object.keys(regions).map((d) => `<option>${esc(d)}</option>`).join('');
+  showWho();
+  if (!me) showDetails();
+  render();
+  await loadScripts();
+  refreshTakes();
+})();

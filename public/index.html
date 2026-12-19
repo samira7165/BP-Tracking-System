@@ -3,104 +3,202 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Script Checker</title>
+  <title>Record your pitch · Script Checker</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-  <link rel="preload" href="/fonts/anek-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/fonts/space-grotesk-700-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="/style.css" />
+  <link rel="stylesheet" href="/record/record.css" />
 </head>
-<body class="page-record">
-  <header class="topbar">
-    <h1 class="wordmark">Script <mark>Checker</mark></h1>
-    <nav class="top-nav" aria-label="Main">
-      <a href="/" aria-current="page">Record</a>
+<body class="page-rx">
+  <a class="rx-skip" href="#main">Skip to content</a>
+
+  <header class="rx-header">
+    <a class="rx-logo" href="/">
+      <span class="rx-logo-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h8A1.5 1.5 0 0 1 14 7.5v9a1.5 1.5 0 0 1-1.5 1.5h-8A1.5 1.5 0 0 1 3 16.5zM14 10.5l5.5-3v9l-5.5-3" /></svg></span>
+      Script Checker
+    </a>
+    <nav class="rx-nav" aria-label="Main">
       <a href="/learn">Learn</a>
+      <a href="/exams">Exams</a>
+      <a href="/" aria-current="page">Record</a>
     </nav>
-    <ol class="guide" aria-label="Steps">
-      <li id="guide-details"><b>1</b>Your details</li>
-      <li id="guide-record"><b>2</b>Record</li>
-      <li id="guide-check"><b>3</b>Send</li>
-    </ol>
+    <p id="rec-pill" class="rx-rec-pill" hidden><i aria-hidden="true"></i>Recording · <span id="rec-pill-time">0:00</span></p>
+    <button id="who" class="rx-who" type="button" hidden>
+      <span class="rx-who-text"><b id="who-name"></b><small id="who-meta"></small></span>
+      <span class="rx-avatar" id="who-initials" aria-hidden="true"></span>
+    </button>
   </header>
 
-  <main class="studio">
-    <div class="shoot">
-    <section class="stage" id="stage" data-state="off" aria-label="Recording">
-      <div class="camera">
-        <video id="preview" autoplay muted playsinline></video>
-        <div class="camera-off">
-          <div class="off-card">
-            <svg viewBox="0 0 120 90" width="132" height="99" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true">
-              <path d="M2 20V8a6 6 0 0 1 6-6h14M98 2h14a6 6 0 0 1 6 6v12M118 70v12a6 6 0 0 1-6 6H98M22 88H8a6 6 0 0 1-6-6V70" />
-              <g class="off-person"><circle cx="60" cy="36" r="15" /><path d="M29 80c2-17 14-25 31-25s29 8 31 25" /></g>
-            </svg>
-            <p class="off-title">Your camera is off</p>
-            <p class="off-sub">Centre yourself in the frame and find a quiet spot. Sound is recorded too.</p>
-            <button id="btn-camera" class="btn btn-light"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h8A1.5 1.5 0 0 1 14 7.5v9a1.5 1.5 0 0 1-1.5 1.5h-8A1.5 1.5 0 0 1 3 16.5zM14 10.5l5.5-3v9l-5.5-3" /></svg>Turn on camera</button>
-            <p id="camera-error" class="cam-error hidden" role="alert"></p>
+  <main id="main" class="rx">
+    <!-- Step 1: who is recording (until brand promoters have accounts) -->
+    <section id="view-details" class="rx-details" hidden aria-labelledby="details-title">
+      <ol class="rx-steps rx-steps-solo" aria-label="Steps">
+        <li data-step="details" class="current" aria-current="step"><b>1</b>Details</li>
+        <li data-step="record"><b>2</b>Record</li>
+        <li data-step="review"><b>3</b>Review &amp; send</li>
+      </ol>
+      <form id="details-form" class="rx-card rx-details-card" novalidate>
+        <h1 id="details-title" class="rx-h1">Who is recording?</h1>
+        <p class="rx-lead">Your trainer sees this with your recordings. It is saved on this device, so you only enter it once.</p>
+        <div class="field"><label for="d-name">Full name</label><input id="d-name" maxlength="80" autocomplete="name" required /></div>
+        <div class="rx-row2">
+          <div class="field"><label for="d-division">Division</label><select id="d-division" required><option value="">Choose…</option></select></div>
+          <div class="field"><label for="d-district">District (territory)</label><select id="d-district" required disabled><option value="">Choose a division first</option></select></div>
+        </div>
+        <p id="details-error" class="error" role="alert" hidden></p>
+        <div class="rx-details-foot"><button class="rx-btn rx-btn-primary" id="btn-details">Continue</button></div>
+      </form>
+    </section>
+
+    <!-- Steps 2 and 3: record, review and send -->
+    <section id="view-studio" hidden data-state="off">
+      <div class="rx-title">
+        <div>
+          <p class="rx-eyebrow" id="eyebrow">Practice</p>
+          <h1 class="rx-h1">Record your pitch</h1>
+          <p class="rx-lead">Read the script to the camera. The AI checks what you say, how you say it and how you present yourself.</p>
+        </div>
+        <ol class="rx-steps" aria-label="Steps">
+          <li data-step="details" class="done"><b>1</b>Details</li>
+          <li data-step="record"><b>2</b>Record</li>
+          <li data-step="review"><b>3</b>Review &amp; send</li>
+        </ol>
+      </div>
+
+      <div class="rx-grid">
+        <section class="rx-card rx-camera" aria-label="Camera">
+          <div class="rx-preview" id="preview-wrap">
+            <video id="preview" autoplay muted playsinline aria-label="Camera preview"></video>
+            <video id="playback" controls playsinline hidden aria-label="Your recording"></video>
+            <svg class="rx-outline" id="outline" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><ellipse cx="50" cy="45" rx="12" ry="27" /></svg>
+            <div class="rx-chips">
+              <span class="rx-chip" id="chip-cam"><i aria-hidden="true"></i><span id="chip-cam-text">Camera off</span></span>
+              <span class="rx-chip" id="chip-target" hidden></span>
+            </div>
+            <div class="rx-off" id="camera-off">
+              <svg class="rx-off-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h8A1.5 1.5 0 0 1 14 7.5v9a1.5 1.5 0 0 1-1.5 1.5h-8A1.5 1.5 0 0 1 3 16.5zM14 10.5l5.5-3v9l-5.5-3" /></svg>
+              <h2>Let's get you on camera</h2>
+              <p>Find a quiet, bright spot, hold your phone at eye level and keep your face inside the outline.</p>
+              <button id="btn-camera" class="rx-btn rx-btn-accent" type="button"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a2.5 2.5 0 0 1 2.5 2.5v5a2.5 2.5 0 0 1-5 0v-5A2.5 2.5 0 0 1 12 4zM6.5 11.5a5.5 5.5 0 0 0 11 0M12 17v3" /></svg>Turn on camera &amp; mic</button>
+              <p id="camera-error" class="rx-cam-error" role="alert" hidden></p>
+            </div>
+            <div id="countdown" class="rx-countdown" hidden aria-live="assertive"></div>
+            <ul class="rx-hints" id="live-hints" hidden aria-label="Live hints">
+              <li id="hint-pace" class="rx-hint" hidden></li>
+              <li id="hint-fillers" class="rx-hint" hidden></li>
+              <li id="hint-eye" class="rx-hint" hidden></li>
+            </ul>
           </div>
-        </div>
-        <div id="countdown" class="countdown hidden" aria-live="assertive"></div>
-        <div id="rec-badge" class="rec-badge hidden"><i></i><span id="timer">00:00</span></div>
+
+          <div class="rx-progress" id="rec-progress" hidden>
+            <div class="rx-bar" aria-hidden="true"><i id="rec-fill"></i><span class="rx-min" id="rec-min" title="Minimum length"></span></div>
+            <p><span id="rec-elapsed">0:00</span> <span class="rx-muted">· goal <span id="rec-goal"></span></span></p>
+          </div>
+
+          <div class="rx-review-meta" id="review-meta" hidden></div>
+
+          <div class="rx-devices" id="devices">
+            <div class="field"><label for="cam-select">Camera</label><select id="cam-select" disabled><option>Turn the camera on first</option></select></div>
+            <div class="field"><label for="mic-select">Microphone</label><select id="mic-select" disabled><option>Turn the camera on first</option></select></div>
+            <div class="rx-meter" id="meter" role="meter" aria-label="Microphone level" aria-valuemin="0" aria-valuemax="5" aria-valuenow="0"><i></i><i></i><i></i><i></i><i></i></div>
+          </div>
+
+          <ul class="rx-checks" id="checks" aria-label="Before you record">
+            <li class="rx-pill" data-check="face" data-status="unknown"><i aria-hidden="true"></i>Face in frame<span class="sr" data-sr></span></li>
+            <li class="rx-pill" data-check="lighting" data-status="unknown"><i aria-hidden="true"></i>Good lighting<span class="sr" data-sr></span></li>
+            <li class="rx-pill" data-check="quiet" data-status="unknown"><i aria-hidden="true"></i>Quiet room<span class="sr" data-sr></span></li>
+            <li><label class="rx-pill rx-pill-check" data-check="product" data-status="unknown"><input type="checkbox" id="chk-product" /><i aria-hidden="true"></i>Product in hand</label></li>
+          </ul>
+          <p class="rx-check-note" id="check-note" role="status"></p>
+        </section>
+
+        <section class="rx-card rx-script" id="script-card" aria-labelledby="script-label" data-mode="read">
+          <div class="rx-script-head">
+            <div class="field rx-script-select"><label for="script-select" id="script-label">Script</label><select id="script-select" disabled><option>Loading…</option></select></div>
+            <p class="rx-script-meta" id="script-meta"></p>
+            <p class="rx-prompter-head" id="prompter-head" hidden></p>
+          </div>
+          <div class="rx-points" id="points-wrap" hidden>
+            <h3>Key points AI will listen for</h3>
+            <ul id="points"></ul>
+          </div>
+          <div class="rx-script-text" id="script-text" tabindex="0" aria-label="Script text"></div>
+          <div class="rx-script-foot">
+            <div class="rx-size" role="group" aria-label="Text size">
+              <button type="button" class="rx-icon-btn" id="btn-smaller" aria-label="Smaller text">A−</button>
+              <button type="button" class="rx-icon-btn" id="btn-bigger" aria-label="Bigger text">A+</button>
+            </div>
+            <label class="rx-switch"><input type="checkbox" id="chk-prompter" checked /><span aria-hidden="true"></span>Teleprompter scroll while recording</label>
+          </div>
+        </section>
       </div>
 
-      <div class="controls">
-        <div class="controls-start">
-          <p id="hint" class="hint" role="status"></p>
-          <div class="mic" title="Microphone level"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a2.5 2.5 0 0 1 2.5 2.5v5a2.5 2.5 0 0 1-5 0v-5A2.5 2.5 0 0 1 12 4zM6.5 11.5a5.5 5.5 0 0 0 11 0M12 17v3" /></svg><span><i id="mic-level"></i></span></div>
+      <div class="rx-actions" id="actions">
+        <p class="rx-info" id="info" role="status">You can re-record before sending. A 3-second countdown starts when you press record.</p>
+        <div class="rx-btns" data-for="off ready">
+          <label class="rx-btn rx-btn-secondary rx-file"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15.5V4.5M7.5 8.5 12 4l4.5 4.5M4.5 15.5v3A1.5 1.5 0 0 0 6 20h12a1.5 1.5 0 0 0 1.5-1.5v-3" /></svg>Upload a video<input type="file" id="file-input" accept="video/*" /></label>
+          <button id="btn-record" class="rx-btn rx-btn-primary" type="button" disabled><i class="rx-dot" aria-hidden="true"></i>Start recording</button>
         </div>
-        <div class="shutter-slot">
-          <button id="btn-record" class="shutter" aria-label="Start recording" title="Start recording" disabled><i></i></button>
-          <button id="btn-stop" class="shutter shutter-stop" aria-label="Stop recording" title="Stop recording" disabled><i></i></button>
+        <div class="rx-btns" data-for="countdown">
+          <button id="btn-cancel" class="rx-btn rx-btn-secondary" type="button">Cancel</button>
         </div>
-        <div class="controls-end">
-          <label class="file-link"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15.5V4.5M7.5 8.5 12 4l4.5 4.5M4.5 15.5v3A1.5 1.5 0 0 0 6 20h12a1.5 1.5 0 0 0 1.5-1.5v-3" /></svg>Upload a video instead<input type="file" id="file-input" accept="video/*,audio/*" /></label>
-          <button id="btn-retake" class="btn btn-dark" disabled><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5v5h5M5 10a7.5 7.5 0 1 1-.4 4.5" /></svg><span id="retake-label">Retake</span></button>
-          <button id="btn-submit" class="btn btn-mark" disabled><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m4.5 12.5 5 5 10-11" /></svg><span id="submit-label">Send recording</span></button>
+        <div class="rx-btns" data-for="recording paused">
+          <button id="btn-restart" class="rx-btn rx-btn-secondary" type="button"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5v5h5M5 10a7.5 7.5 0 1 1-.4 4.5" /></svg>Restart</button>
+          <button id="btn-pause" class="rx-btn rx-btn-secondary" type="button"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path id="pause-icon" d="M9 5v14M15 5v14" /></svg><span id="pause-label">Pause</span></button>
+          <button id="btn-stop" class="rx-btn rx-btn-danger" type="button"><i class="rx-square" aria-hidden="true"></i>Stop &amp; review</button>
+        </div>
+        <div class="rx-btns" data-for="review sending">
+          <button id="btn-rerecord" class="rx-btn rx-btn-secondary" type="button"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5v5h5M5 10a7.5 7.5 0 1 1-.4 4.5" /></svg>Re-record</button>
+          <button id="btn-send" class="rx-btn rx-btn-primary" type="button"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12 20 4l-4 16-4-7z" /></svg><span id="send-label">Send for evaluation</span></button>
+        </div>
+        <div class="rx-upload" id="upload" hidden>
+          <div class="rx-bar" aria-hidden="true"><i id="upload-fill"></i></div>
+          <p id="upload-text" role="status"></p>
         </div>
       </div>
     </section>
 
-    <section class="script-panel" aria-labelledby="script-title">
-      <div class="script-scroll" id="script-scroll" tabindex="0">
-        <h2 id="script-title">Your script</h2>
-        <p id="script-text" class="script-text">Loading…</p>
-        <div id="script-keywords" class="script-keywords hidden">
-          <h3>You must say</h3>
-          <ul id="keyword-list"></ul>
+    <!-- After sending -->
+    <section id="view-sent" class="rx-sent" hidden aria-labelledby="sent-title">
+      <div class="rx-card rx-sent-card">
+        <span class="rx-sent-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m4.5 12.5 5 5 10-11" /></svg></span>
+        <h1 id="sent-title" class="rx-h1" tabindex="-1">Your pitch is being evaluated</h1>
+        <p class="rx-lead">The AI is checking it now and your trainer will see the full report. You can record another take or move on to an exam.</p>
+        <div class="rx-sent-btns">
+          <button id="btn-again" class="rx-btn rx-btn-secondary" type="button">Record another take</button>
+          <a class="rx-btn rx-btn-primary" href="/exams">Go to Exams</a>
         </div>
       </div>
     </section>
-    </div>
 
-    <section class="setup" aria-label="Recording details">
-      <div class="field field-grow">
-        <label for="script-select">Script</label>
-        <select id="script-select" disabled></select>
-      </div>
-      <div class="field">
-        <label for="speaker">Your name</label>
-        <input id="speaker" maxlength="100" autocomplete="name" placeholder="So the admin knows who recorded this" aria-describedby="speaker-error" />
-        <p id="speaker-error" class="field-error hidden" role="alert"></p>
-      </div>
-      <p id="script-note" class="note" role="status"></p>
-    </section>
-
-    <section id="progress" class="progress hidden" aria-live="polite">
-      <div class="upload-bar" id="upload-bar"><i id="upload-fill"></i></div>
-      <p id="progress-text"></p>
-    </section>
-
-    <section id="takes" class="takes hidden" aria-labelledby="takes-title">
-      <div class="takes-head">
+    <section id="takes" class="rx-card rx-takes" hidden aria-labelledby="takes-title">
+      <div class="rx-takes-head">
         <h2 id="takes-title">Your recordings</h2>
-        <button id="btn-clear-takes" class="link" title="Removes the list from this device only">Clear list</button>
+        <button id="btn-clear-takes" class="link" type="button" title="Removes the list from this device only">Clear list</button>
       </div>
       <ul id="takes-list"></ul>
     </section>
-
   </main>
 
+  <dialog id="confirm-restart" class="rx-dialog" aria-labelledby="restart-title">
+    <form method="dialog">
+      <h2 id="restart-title">Start again?</h2>
+      <p>This take is thrown away and a new countdown starts.</p>
+      <div class="rx-dialog-btns">
+        <button class="rx-btn rx-btn-secondary" value="no">Keep recording</button>
+        <button class="rx-btn rx-btn-danger" value="yes">Start again</button>
+      </div>
+    </form>
+  </dialog>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
   <script src="/report.js"></script>
+  <script src="/record/filler-counter.js"></script>
+  <script src="/record/pace.js"></script>
+  <script src="/record/record-state.js"></script>
+  <script src="/record/media.js"></script>
+  <script src="/record/live.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>

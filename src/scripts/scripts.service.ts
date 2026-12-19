@@ -31,6 +31,7 @@ export class ScriptsService {
       language: dto.language || undefined,
       active: dto.active ?? true,
       keywords: dto.keywords ?? [],
+      keyPoints: dto.keyPoints ?? [],
       createdAt: now,
       updatedAt: now,
     };
@@ -47,6 +48,7 @@ export class ScriptsService {
       language: dto.language || undefined,
       active: dto.active ?? old.active,
       keywords: dto.keywords ?? old.keywords,
+      keyPoints: dto.keyPoints ?? old.keyPoints ?? [],
       updatedAt: new Date().toISOString(),
     };
     await this.store.update(script);

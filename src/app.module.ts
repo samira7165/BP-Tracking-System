@@ -7,8 +7,9 @@ import { DatabaseModule } from './database/database.module';
 import { RecordingsModule } from './recordings/recordings.module';
 import { SettingsModule } from './settings/settings.module';
 import { ScriptsModule } from './scripts/scripts.module';
+import { TestsModule } from './tests/tests.module';
 
 @Module({
-  imports: [ConfigModule.forRoot({ isGlobal: true }), DatabaseModule, JobQueueModule, AdminModule, SettingsModule, ScriptsModule, RecordingsModule, CoursesModule],
+  imports: [ConfigModule.forRoot({ isGlobal: true }), DatabaseModule, JobQueueModule, AdminModule, SettingsModule, ScriptsModule, RecordingsModule, CoursesModule, TestsModule],
 })
 export class AppModule {}

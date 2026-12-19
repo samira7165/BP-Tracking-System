@@ -81,6 +81,30 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  /**
+   * Runs several queries as one: all of them or none. Used where totals must be recomputed
+   * without another job changing them in between.
+   */
+  async transaction<T>(fn: (q: <R = Row>(sql: string, params?: unknown[]) => Promise<R[]>) => Promise<T>): Promise<T> {
+    const pool = await this.pool().catch((e) => {
+      throw this.translate(e, true);
+    });
+    const conn = await pool.getConnection().catch((e) => {
+      throw this.translate(e, true);
+    });
+    try {
+      await conn.beginTransaction();
+      const result = await fn(async <R = Row>(sql: string, params: unknown[] = []) => (await conn.query(sql, params))[0] as R[]);
+      await conn.commit();
+      return result;
+    } catch (e) {
+      await conn.rollback().catch(() => undefined);
+      throw this.translate(e);
+    } finally {
+      conn.release();
+    }
+  }
+
   private pool(): Promise<Pool> {
     // Try again on the next call when connecting failed
     this.ready ??= this.connect().catch((e) => {

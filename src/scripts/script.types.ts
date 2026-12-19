@@ -6,6 +6,8 @@ export interface Script {
   language?: string;
   /** Words or phrases the brand promoter must say */
   keywords: string[];
+  /** What the AI listens for, shown to the BP as a checklist. Optional. */
+  keyPoints?: string[];
   /** Only active scripts are shown on the recording page. */
   active: boolean;
   createdAt: string;

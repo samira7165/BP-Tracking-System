@@ -71,6 +71,55 @@ export class AudioExtractorService {
     return result;
   }
 
+  /**
+   * `count` evenly spaced frames in one pass (longest side 512 px), saved as <dir>/<prefix>-1.jpg etc.
+   * Throws RetakeError when the video has no picture.
+   */
+  async frames(videoPath: string, dir: string, prefix: string, durationSec: number, count: number): Promise<{ n: number; atSec: number; path: string }[]> {
+    const dur = Math.max(durationSec || 0, 1);
+    const scale = "scale='if(gt(iw,ih),min(512,iw),-2)':'if(gt(iw,ih),-2,min(512,ih))'";
+    try {
+      await this.run(['-y', '-i', videoPath, '-map', '0:v:0', '-vf', `fps=${count}/${dur.toFixed(3)},${scale}`, '-frames:v', String(count), '-q:v', '5', join(dir, `${prefix}-%d.jpg`)]);
+    } catch (e) {
+      const message = (e as Error).message;
+      this.logger.warn(`ffmpeg frames failed: ${message}`);
+      serverProblem(e);
+      if (/matches no streams|does not contain any stream/i.test(message)) throw new RetakeError('This answer has no picture. The camera has to be on.');
+      throw new RetakeError('The picture could not be read from this video. The file may be damaged.');
+    }
+    const out = [];
+    for (let n = 1; n <= count; n++) {
+      const path = join(dir, `${prefix}-${n}.jpg`);
+      if (existsSync(path)) out.push({ n, atSec: Math.round(((n - 0.5) * dur) / count * 10) / 10, path });
+    }
+    if (!out.length) throw new RetakeError('The picture could not be read from this video.');
+    return out;
+  }
+
+  /** Long pauses (2 seconds or more of quiet) and how much of the time is speech. */
+  speechTiming(audioPath: string, durationSec?: number): Promise<{ longPauses: number; silenceSec: number; talkRatio?: number }> {
+    return new Promise((resolve) => {
+      const proc = spawn(this.ffmpegPath, ['-i', audioPath, '-af', 'silencedetect=noise=-35dB:d=2', '-f', 'null', '-'], { stdio: ['ignore', 'ignore', 'pipe'], timeout: TIMEOUT_MS });
+      let longPauses = 0;
+      let silenceSec = 0;
+      let rest = '';
+      proc.stderr.on('data', (d) => {
+        const lines = (rest + d.toString()).split('\n');
+        rest = lines.pop() ?? '';
+        for (const line of lines) {
+          const m = /silence_duration: ([\d.]+)/.exec(line);
+          if (m) {
+            longPauses++;
+            silenceSec += Number(m[1]);
+          }
+        }
+      });
+      const done = () => resolve({ longPauses, silenceSec: Math.round(silenceSec * 10) / 10, talkRatio: durationSec ? Math.max(0, Math.min(1, 1 - silenceSec / durationSec)) : undefined });
+      proc.on('error', done); // timing is a nice-to-have; never fail the answer for it
+      proc.on('close', done);
+    });
+  }
+
   private run(args: string[]): Promise<string> {
     return new Promise((resolve, reject) => {
       const proc = spawn(this.ffmpegPath, args, { stdio: ['ignore', 'ignore', 'pipe'], timeout: TIMEOUT_MS });

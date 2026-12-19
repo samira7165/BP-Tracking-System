@@ -37,4 +37,15 @@ export class SaveScriptDto {
   @IsString({ each: true })
   @MaxLength(100, { each: true, message: 'A keyword can be at most 100 characters.' })
   keywords?: string[];
+
+  /** Points the BP should make, shown as a checklist on the recording page. Blank ones and repeats are dropped. */
+  @IsOptional()
+  @Transform(({ value }) =>
+    Array.isArray(value) ? [...new Set(value.map((k) => (typeof k === 'string' ? k.trim().replace(/\s+/g, ' ') : k)).filter((k) => k !== ''))] : value,
+  )
+  @IsArray()
+  @ArrayMaxSize(20, { message: 'A script can have at most 20 key points.' })
+  @IsString({ each: true })
+  @MaxLength(200, { each: true, message: 'A key point can be at most 200 characters.' })
+  keyPoints?: string[];
 }
