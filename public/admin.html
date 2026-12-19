@@ -28,10 +28,12 @@
       <nav aria-label="Admin">
         <a href="#scripts" data-view="scripts">Scripts <span id="count-scripts" class="count"></span></a>
         <a href="#recordings" data-view="recordings">Recordings <span id="count-recordings" class="count"></span></a>
+        <a href="#courses" data-view="courses">Courses <span id="count-courses" class="count"></span></a>
         <a href="#settings" data-view="settings">Settings</a>
       </nav>
       <div class="side-foot">
         <a href="/" target="_blank">Open recording page</a>
+        <a href="/learn" target="_blank">Open learning page</a>
         <button id="btn-copy" class="link">Copy link for promoters</button>
         <button id="btn-logout" class="link">Log out</button>
       </div>
@@ -70,6 +72,19 @@
         <a class="back" href="#recordings"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6" /></svg>All recordings</a>
         <p id="progress-text" class="status-line hidden" role="status"></p>
         <div class="report hidden" id="report"></div>
+      </section>
+
+      <section id="view-courses" class="view hidden">
+        <div class="view-head">
+          <div><h1>Courses</h1><p id="courses-summary" class="view-sub"></p></div>
+          <button id="btn-new-course" class="btn btn-ink hidden"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>New course</button>
+        </div>
+        <div id="courses"><p class="empty">Loading…</p></div>
+      </section>
+
+      <section id="view-course" class="view hidden">
+        <a class="back" href="#courses"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6" /></svg>All courses</a>
+        <div id="course-editor"></div>
       </section>
 
       <section id="view-settings" class="view hidden">
@@ -181,5 +196,6 @@
 
   <script src="/report.js"></script>
   <script src="/admin.js"></script>
+  <script src="/admin-courses.js"></script>
 </body>
 </html>

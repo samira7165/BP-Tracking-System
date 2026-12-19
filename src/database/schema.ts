@@ -65,4 +65,30 @@ export const TABLES = [
     value MEDIUMTEXT NOT NULL,
     updated_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
   ) ${OPTIONS}`,
+
+  `CREATE TABLE IF NOT EXISTS courses (
+    id CHAR(36) NOT NULL PRIMARY KEY,
+    title VARCHAR(200) NOT NULL,
+    description TEXT NULL,
+    active TINYINT(1) NOT NULL DEFAULT 0 COMMENT '1 = shown to brand promoters',
+    pass_mark TINYINT UNSIGNED NOT NULL DEFAULT 70 COMMENT 'Percent needed to pass the quiz',
+    lessons LONGTEXT NOT NULL COMMENT 'JSON list of lessons',
+    quiz LONGTEXT NOT NULL COMMENT 'JSON list of questions with the right answer',
+    created_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+  ) ${OPTIONS}`,
+
+  `CREATE TABLE IF NOT EXISTS course_attempts (
+    id CHAR(36) NOT NULL PRIMARY KEY,
+    course_id CHAR(36) NOT NULL,
+    bp_name VARCHAR(100) NOT NULL COMMENT 'Brand promoter',
+    score SMALLINT UNSIGNED NOT NULL,
+    total SMALLINT UNSIGNED NOT NULL,
+    percent TINYINT UNSIGNED NOT NULL,
+    passed TINYINT(1) NOT NULL,
+    answers TEXT NOT NULL COMMENT 'JSON list of the chosen answers',
+    created_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    KEY idx_course (course_id, created_at),
+    CONSTRAINT fk_attempts_course FOREIGN KEY (course_id) REFERENCES courses (id) ON DELETE CASCADE
+  ) ${OPTIONS}`,
 ];

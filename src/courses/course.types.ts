@@ -1,0 +1,49 @@
+export interface LessonVideo {
+  file: string;
+  mime: string;
+  size: number;
+}
+
+export interface Lesson {
+  id: string;
+  title: string;
+  /** Plain text; blank lines start a new paragraph */
+  body: string;
+  /** YouTube video id, when the lesson uses a YouTube video */
+  youtubeId?: string;
+  /** An uploaded video, kept in uploads/lessons */
+  video?: LessonVideo;
+}
+
+export interface Question {
+  question: string;
+  options: string[];
+  /** Index of the right option */
+  correct: number;
+}
+
+export interface Course {
+  id: string;
+  title: string;
+  description: string;
+  /** Only active courses are shown to brand promoters */
+  active: boolean;
+  /** Percent needed to pass the quiz */
+  passMark: number;
+  lessons: Lesson[];
+  quiz: Question[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Attempt {
+  id: string;
+  courseId: string;
+  bpName: string;
+  score: number;
+  total: number;
+  percent: number;
+  passed: boolean;
+  answers: number[];
+  createdAt: string;
+}

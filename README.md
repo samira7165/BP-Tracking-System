@@ -52,6 +52,13 @@ Use your own port if you changed `PORT` in `.env`.
    `STORAGE_DIR=/var/data`. Optional: `GEMINI_API_KEY` (or add the key in Settings after logging in).
 4. Deploy. The tables are created on the first start.
 
+## Courses for brand promoters
+
+Admins build courses under **Courses** in the dashboard: lessons with text plus an uploaded video or a YouTube link,
+and a multiple-choice quiz with a pass mark. Brand promoters open **/learn**, work through the lessons (progress is
+kept on their device) and take the quiz. The server marks it, so the right answers never reach the browser early;
+every attempt is listed under the course's **Results**.
+
 ## What the report contains
 
 | Field | Meaning |

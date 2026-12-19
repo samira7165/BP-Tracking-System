@@ -1,0 +1,260 @@
+// Learn page: brand promoters read lessons, watch videos and take a quiz.
+// Progress is remembered on this device. Helpers ($, esc) come from report.js.
+const COURSES = '/api/courses';
+let course = null; // the open course
+let quizAnswers = [];
+
+// ---------- progress on this device ----------
+function loadProgress() {
+  try {
+    return JSON.parse(localStorage.getItem('sc_learn') || '{}') || {};
+  } catch {
+    return {};
+  }
+}
+function saveProgress(p) {
+  try {
+    localStorage.setItem('sc_learn', JSON.stringify(p));
+  } catch {}
+}
+function courseProgress(id) {
+  const p = loadProgress();
+  return p[id] || { done: [], best: null, passed: false };
+}
+function updateCourseProgress(id, change) {
+  const p = loadProgress();
+  p[id] = { ...courseProgress(id), ...change(courseProgress(id)) };
+  saveProgress(p);
+}
+
+// ---------- loading ----------
+async function getJson(url, options) {
+  const res = await fetch(url, options);
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(errorText(body, 'Something went wrong. Try again.'));
+  return body;
+}
+
+function showError(message) {
+  $('load-error').textContent = message || '';
+  $('load-error').classList.toggle('hidden', !message);
+}
+
+// ---------- routing: #  |  #<course>  |  #<course>/<lesson>  |  #<course>/quiz ----------
+async function route() {
+  showError('');
+  const [courseId, part] = location.hash.slice(1).split('/');
+  if (!courseId) return showList();
+  try {
+    if (course?.id !== courseId) course = await getJson(`${COURSES}/${encodeURIComponent(courseId)}`);
+  } catch (e) {
+    course = null;
+    showList();
+    return showError(e.message);
+  }
+  showCourse(part);
+}
+window.addEventListener('hashchange', route);
+
+async function showList() {
+  $('view-course').classList.add('hidden');
+  $('view-list').classList.remove('hidden');
+  document.title = 'Learn · Script Checker';
+  let list;
+  try {
+    list = await getJson(COURSES);
+  } catch (e) {
+    $('course-list').innerHTML = '';
+    return showError(e.message);
+  }
+  $('course-list').innerHTML = list.length
+    ? list
+        .map((c) => {
+          const p = courseProgress(c.id);
+          const done = Math.min(p.done.length, c.lessonCount);
+          const status = p.passed ? '<span class="badge ok">Passed ✓</span>' : done ? `<span class="badge">${done} of ${c.lessonCount} lessons done</span>` : '';
+          return `<a class="course-card" href="#${esc(c.id)}">
+            <h2>${esc(c.title)}</h2>
+            ${c.description ? `<p>${esc(c.description)}</p>` : ''}
+            <p class="course-meta">${c.lessonCount} lesson${c.lessonCount === 1 ? '' : 's'}${c.questionCount ? ` · quiz with ${c.questionCount} question${c.questionCount === 1 ? '' : 's'}` : ''}</p>
+            ${status}
+          </a>`;
+        })
+        .join('')
+    : '<div class="empty"><p><b>No courses yet</b></p><p>Your admin has not added any courses. Check again later.</p></div>';
+}
+
+function showCourse(part) {
+  $('view-list').classList.add('hidden');
+  $('view-course').classList.remove('hidden');
+  document.title = `${course.title} · Learn`;
+  $('course-title').textContent = course.title;
+  const lessons = course.lessons;
+  // Default: the first lesson not done yet, or the quiz
+  if (!part) {
+    const done = courseProgress(course.id).done;
+    const next = lessons.find((l) => !done.includes(l.id));
+    part = next ? next.id : course.quiz.length ? 'quiz' : lessons[0]?.id;
+    if (part) return history.replaceState(null, '', `#${course.id}/${part}`), showCourse(part);
+  }
+  renderNav(part);
+  for (const id of ['lesson', 'quiz', 'course-empty']) $(id).classList.add('hidden');
+  if (!lessons.length && !course.quiz.length) return $('course-empty').classList.remove('hidden');
+  if (part === 'quiz' && course.quiz.length) return showQuiz();
+  const index = Math.max(0, lessons.findIndex((l) => l.id === part));
+  showLesson(index);
+}
+
+function renderNav(active) {
+  const p = courseProgress(course.id);
+  const total = course.lessons.length;
+  const done = course.lessons.filter((l) => p.done.includes(l.id)).length;
+  $('course-bar').style.width = total ? `${(done / total) * 100}%` : '0';
+  $('course-progress').textContent = total ? `${done} of ${total} lessons done${p.passed ? ' · quiz passed' : ''}` : '';
+  const item = (href, label, state, current) =>
+    `<li class="${state}${current ? ' current' : ''}"><a href="${href}"${current ? ' aria-current="step"' : ''}><span class="dot" aria-hidden="true"></span>${label}</a></li>`;
+  $('lesson-nav').innerHTML =
+    course.lessons.map((l, i) => item(`#${course.id}/${l.id}`, `${i + 1}. ${esc(l.title)}`, p.done.includes(l.id) ? 'done' : '', l.id === active)).join('') +
+    (course.quiz.length ? item(`#${course.id}/quiz`, 'Quiz', p.passed ? 'done' : '', active === 'quiz') : '');
+}
+
+// ---------- lessons ----------
+/** Lesson text: blank lines start a paragraph, lines starting with "-" become a list. */
+function renderBody(text) {
+  const bullet = /^\s*[-•*]\s+/;
+  let html = '';
+  for (const block of text.split(/\n\s*\n/)) {
+    // Runs of "- " lines become a list, other lines a paragraph, in the order they come
+    let para = [];
+    let items = [];
+    const flush = () => {
+      if (para.length) html += `<p>${para.map(esc).join('<br />')}</p>`;
+      if (items.length) html += `<ul>${items.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>`;
+      para = [];
+      items = [];
+    };
+    for (const line of block.split('\n')) {
+      if (bullet.test(line)) {
+        if (para.length) flush();
+        items.push(line.replace(bullet, ''));
+      } else if (line.trim()) {
+        if (items.length) flush();
+        para.push(line);
+      }
+    }
+    flush();
+  }
+  return html;
+}
+
+function showLesson(index) {
+  const lesson = course.lessons[index];
+  $('lesson').classList.remove('hidden');
+  $('lesson-count').textContent = `Lesson ${index + 1} of ${course.lessons.length}`;
+  $('lesson-title').textContent = lesson.title;
+  $('lesson-media').innerHTML = lesson.videoUrl
+    ? `<video src="${esc(lesson.videoUrl)}" controls preload="metadata" playsinline></video>`
+    : lesson.youtubeId
+      ? `<div class="yt"><iframe src="https://www.youtube-nocookie.com/embed/${esc(lesson.youtubeId)}" title="${esc(lesson.title)}" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen loading="lazy"></iframe></div>`
+      : '';
+  $('lesson-body').innerHTML = renderBody(lesson.body || '');
+  const last = index === course.lessons.length - 1;
+  $('btn-prev').disabled = index === 0;
+  $('btn-next').textContent = last ? (course.quiz.length ? 'Done, go to the quiz' : 'Finish course') : 'Done, next lesson';
+  $('btn-prev').onclick = () => (location.hash = `${course.id}/${course.lessons[index - 1].id}`);
+  $('btn-next').onclick = () => {
+    updateCourseProgress(course.id, (p) => ({ done: [...new Set([...p.done, lesson.id])] }));
+    if (!last) location.hash = `${course.id}/${course.lessons[index + 1].id}`;
+    else if (course.quiz.length) location.hash = `${course.id}/quiz`;
+    else location.hash = '';
+  };
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+// ---------- quiz ----------
+function showQuiz() {
+  $('quiz').classList.remove('hidden');
+  $('quiz-result').classList.add('hidden');
+  $('quiz-form').classList.remove('hidden');
+  $('quiz-error').classList.add('hidden');
+  $('quiz-intro').textContent = `${course.quiz.length} question${course.quiz.length === 1 ? '' : 's'}. You pass with ${course.passMark}% or more. You can try again as often as you like.`;
+  try {
+    $('bp-name').value ||= localStorage.getItem('sc_speaker') || '';
+  } catch {}
+  quizAnswers = course.quiz.map(() => null);
+  $('questions').innerHTML = course.quiz
+    .map(
+      (q, i) => `<li class="question">
+        <fieldset>
+          <legend>${esc(q.question)}</legend>
+          ${q.options
+            .map((o, j) => `<label class="option"><input type="radio" name="q${i}" value="${j}" /> <span>${esc(o)}</span></label>`)
+            .join('')}
+        </fieldset>
+      </li>`,
+    )
+    .join('');
+  $('questions').onchange = (e) => {
+    const m = /^q(\d+)$/.exec(e.target.name || '');
+    if (m) quizAnswers[Number(m[1])] = Number(e.target.value);
+  };
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+$('quiz-form').onsubmit = async (e) => {
+  e.preventDefault();
+  const missing = quizAnswers.findIndex((a) => a === null);
+  const name = $('bp-name').value.trim();
+  const fail = (message, el) => {
+    $('quiz-error').textContent = message;
+    $('quiz-error').classList.remove('hidden');
+    el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
+  if (!name) return fail('Enter your name first.', $('bp-name'));
+  if (missing >= 0) return fail(`Answer question ${missing + 1} too.`, $('questions').children[missing]);
+  $('btn-submit-quiz').disabled = true;
+  try {
+    localStorage.setItem('sc_speaker', name);
+  } catch {}
+  try {
+    const r = await getJson(`${COURSES}/${course.id}/attempts`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ bpName: name, answers: quizAnswers }),
+    });
+    updateCourseProgress(course.id, (p) => ({ passed: p.passed || r.passed, best: Math.max(p.best ?? 0, r.percent) }));
+    showResult(r);
+  } catch (err) {
+    fail(err.message);
+  } finally {
+    $('btn-submit-quiz').disabled = false;
+  }
+};
+
+function showResult(r) {
+  $('quiz-form').classList.add('hidden');
+  renderNav('quiz');
+  $('quiz-result').classList.remove('hidden');
+  $('quiz-result').innerHTML = `
+    <div class="result-head ${r.passed ? 'pass' : 'fail'}">
+      <p class="result-score"><b>${r.percent}%</b> ${r.score} of ${r.total} right</p>
+      <p class="result-verdict">${r.passed ? 'You passed. Well done!' : `Not passed yet. You need ${r.passMark}%.`}</p>
+    </div>
+    <ol class="answers">${course.quiz
+      .map((q, i) => {
+        const res = r.results[i];
+        return `<li class="${res.right ? 'right' : 'wrong'}">
+          <p class="answer-q"><span class="mark" aria-hidden="true">${res.right ? '✓' : '✗'}</span> ${esc(q.question)}</p>
+          ${res.right ? `<p class="answer-a">${esc(q.options[res.correct])}</p>` : `<p class="answer-a"><del>${esc(q.options[res.chosen])}</del> Right answer: <b>${esc(q.options[res.correct])}</b></p>`}
+        </li>`;
+      })
+      .join('')}</ol>
+    <div class="lesson-foot">
+      <a class="btn" href="#">All courses</a>
+      ${r.passed ? '<a class="btn btn-ink" href="/">Record a script</a>' : '<button class="btn btn-ink" onclick="showQuiz()">Try again</button>'}
+    </div>`;
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+window.showQuiz = showQuiz;
+
+route();

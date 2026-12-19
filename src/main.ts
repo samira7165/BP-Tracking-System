@@ -11,7 +11,8 @@ async function bootstrap() {
 
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
   // The default of 100 KB is too small for a long Bangla script (3 bytes per letter)
-  app.useBodyParser('json', { limit: '1mb' });
+  // A whole course (up to 50 lessons) is saved in one request
+  app.useBodyParser('json', { limit: '6mb' });
   app.setGlobalPrefix('api');
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
   app.enableCors();

@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Learn · Script Checker</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="preload" href="/fonts/anek-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body class="page-learn">
+  <header class="topbar learn-top">
+    <a class="wordmark home-link" href="/learn">Script <mark>Checker</mark></a>
+    <nav class="top-nav" aria-label="Main">
+      <a href="/">Record</a>
+      <a href="/learn" aria-current="page">Learn</a>
+    </nav>
+  </header>
+
+  <main class="learn">
+    <!-- list of courses -->
+    <section id="view-list" class="hidden">
+      <h1 class="learn-h1">Courses</h1>
+      <p class="learn-sub">Learn about the brand and its products, then take the quiz to show what you know.</p>
+      <div id="course-list" class="course-grid"><p class="empty">Loading…</p></div>
+    </section>
+
+    <!-- one course -->
+    <section id="view-course" class="hidden">
+      <a class="back" href="#"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6" /></svg>All courses</a>
+      <div class="course-layout">
+        <aside class="course-side">
+          <h1 id="course-title" class="course-title"></h1>
+          <div class="progress-line"><span><i id="course-bar"></i></span><small id="course-progress"></small></div>
+          <ol id="lesson-nav" class="lesson-nav"></ol>
+        </aside>
+
+        <article id="lesson" class="lesson panel-card hidden" aria-live="polite">
+          <p id="lesson-count" class="lesson-count"></p>
+          <h2 id="lesson-title" class="lesson-title"></h2>
+          <div id="lesson-media" class="lesson-media"></div>
+          <div id="lesson-body" class="lesson-body"></div>
+          <div class="lesson-foot">
+            <button id="btn-prev" class="btn">Previous</button>
+            <button id="btn-next" class="btn btn-ink">Done, next lesson</button>
+          </div>
+        </article>
+
+        <article id="quiz" class="lesson panel-card hidden">
+          <p class="lesson-count">Quiz</p>
+          <h2 class="lesson-title">Test what you learned</h2>
+          <p id="quiz-intro" class="learn-sub"></p>
+          <form id="quiz-form" novalidate>
+            <div class="field quiz-name">
+              <label for="bp-name">Your name</label>
+              <input id="bp-name" maxlength="100" autocomplete="name" placeholder="So the admin knows who took the quiz" required />
+            </div>
+            <ol id="questions" class="questions"></ol>
+            <div id="quiz-error" class="error hidden" role="alert"></div>
+            <div class="lesson-foot"><button class="btn btn-mark" id="btn-submit-quiz">Submit answers</button></div>
+          </form>
+          <div id="quiz-result" class="quiz-result hidden" role="status"></div>
+        </article>
+
+        <article id="course-empty" class="lesson panel-card hidden">
+          <p class="empty">This course has no lessons yet.</p>
+        </article>
+      </div>
+    </section>
+
+    <p id="load-error" class="error hidden" role="alert"></p>
+  </main>
+
+  <script src="/report.js"></script>
+  <script src="/learn.js"></script>
+</body>
+</html>
