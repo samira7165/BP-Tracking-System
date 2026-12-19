@@ -225,6 +225,12 @@
             <option value="bn">Bangla</option>
           </select>
         </div>
+        <fieldset class="rec-mode">
+          <legend>Recording type</legend>
+          <label class="check"><input type="radio" name="recording-mode" id="mode-video" value="video" checked /> Video: camera and microphone</label>
+          <label class="check"><input type="radio" name="recording-mode" id="mode-audio" value="audio" /> Audio only: microphone, no camera</label>
+          <p class="field-help">Audio only skips the attire and body language check. The script and keyword checks are the same.</p>
+        </fieldset>
         <label class="check"><input type="checkbox" id="active" checked /> Show on the recording page</label>
         <div id="form-error" class="error hidden" role="alert"></div>
       </div>

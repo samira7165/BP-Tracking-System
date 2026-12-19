@@ -57,7 +57,7 @@
         <div>
           <p class="rx-eyebrow" id="eyebrow">Practice</p>
           <h1 class="rx-h1">Record your pitch</h1>
-          <p class="rx-lead">Read the script to the camera. The AI checks what you say, how you say it and how you present yourself.</p>
+          <p class="rx-lead" id="lead">Read the script to the camera. The AI checks what you say, how you say it and how you present yourself.</p>
         </div>
         <ol class="rx-steps" aria-label="Steps">
           <li data-step="details" class="done"><b>1</b>Details</li>
@@ -67,27 +67,33 @@
       </div>
 
       <div class="rx-grid">
-        <section class="rx-card rx-camera" aria-label="Camera">
+        <section class="rx-card rx-camera" id="camera-card" aria-label="Camera">
           <div class="rx-preview" id="preview-wrap">
-            <video id="preview" autoplay muted playsinline aria-label="Camera preview"></video>
+            <video id="preview" autoplay muted playsinline aria-label="Camera preview" data-video-only></video>
             <video id="playback" controls playsinline hidden aria-label="Your recording"></video>
-            <svg class="rx-outline" id="outline" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><ellipse cx="50" cy="45" rx="12" ry="27" /></svg>
+            <svg data-video-only class="rx-outline" id="outline" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><ellipse cx="50" cy="45" rx="12" ry="27" /></svg>
+            <div class="rx-audio" id="audio-stage" aria-label="Microphone">
+              <svg class="rx-audio-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a2.5 2.5 0 0 1 2.5 2.5v5a2.5 2.5 0 0 1-5 0v-5A2.5 2.5 0 0 1 12 4zM6.5 11.5a5.5 5.5 0 0 0 11 0M12 17v3" /></svg>
+              <p id="audio-text">Microphone on. Hold the phone about a hand's width from your mouth.</p>
+              <audio id="playback-audio" controls hidden aria-label="Your recording"></audio>
+            </div>
             <div class="rx-chips">
               <span class="rx-chip" id="chip-cam"><i aria-hidden="true"></i><span id="chip-cam-text">Camera off</span></span>
               <span class="rx-chip" id="chip-target" hidden></span>
             </div>
             <div class="rx-off" id="camera-off">
-              <svg class="rx-off-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h8A1.5 1.5 0 0 1 14 7.5v9a1.5 1.5 0 0 1-1.5 1.5h-8A1.5 1.5 0 0 1 3 16.5zM14 10.5l5.5-3v9l-5.5-3" /></svg>
-              <h2>Let's get you on camera</h2>
-              <p>Find a quiet, bright spot, hold your phone at eye level and keep your face inside the outline.</p>
-              <button id="btn-camera" class="rx-btn rx-btn-accent" type="button"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a2.5 2.5 0 0 1 2.5 2.5v5a2.5 2.5 0 0 1-5 0v-5A2.5 2.5 0 0 1 12 4zM6.5 11.5a5.5 5.5 0 0 0 11 0M12 17v3" /></svg>Turn on camera &amp; mic</button>
+              <svg class="rx-off-icon" viewBox="0 0 24 24" aria-hidden="true" data-video-only><path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h8A1.5 1.5 0 0 1 14 7.5v9a1.5 1.5 0 0 1-1.5 1.5h-8A1.5 1.5 0 0 1 3 16.5zM14 10.5l5.5-3v9l-5.5-3" /></svg>
+              <svg class="rx-off-icon" viewBox="0 0 24 24" aria-hidden="true" data-audio-only><path d="M12 4a2.5 2.5 0 0 1 2.5 2.5v5a2.5 2.5 0 0 1-5 0v-5A2.5 2.5 0 0 1 12 4zM6.5 11.5a5.5 5.5 0 0 0 11 0M12 17v3" /></svg>
+              <h2 id="off-title">Let's get you on camera</h2>
+              <p id="off-text">Find a quiet, bright spot, hold your phone at eye level and keep your face inside the outline.</p>
+              <button id="btn-camera" class="rx-btn rx-btn-accent" type="button"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a2.5 2.5 0 0 1 2.5 2.5v5a2.5 2.5 0 0 1-5 0v-5A2.5 2.5 0 0 1 12 4zM6.5 11.5a5.5 5.5 0 0 0 11 0M12 17v3" /></svg><span id="btn-camera-label">Turn on camera &amp; mic</span></button>
               <p id="camera-error" class="rx-cam-error" role="alert" hidden></p>
             </div>
             <div id="countdown" class="rx-countdown" hidden aria-live="assertive"></div>
             <ul class="rx-hints" id="live-hints" hidden aria-label="Live hints">
               <li id="hint-pace" class="rx-hint" hidden></li>
               <li id="hint-fillers" class="rx-hint" hidden></li>
-              <li id="hint-eye" class="rx-hint" hidden></li>
+              <li id="hint-eye" class="rx-hint" hidden data-video-only></li>
             </ul>
           </div>
 
@@ -99,16 +105,16 @@
           <div class="rx-review-meta" id="review-meta" hidden></div>
 
           <div class="rx-devices" id="devices">
-            <div class="field"><label for="cam-select">Camera</label><select id="cam-select" disabled><option>Turn the camera on first</option></select></div>
+            <div class="field" data-video-only><label for="cam-select">Camera</label><select id="cam-select" disabled><option>Turn the camera on first</option></select></div>
             <div class="field"><label for="mic-select">Microphone</label><select id="mic-select" disabled><option>Turn the camera on first</option></select></div>
             <div class="rx-meter" id="meter" role="meter" aria-label="Microphone level" aria-valuemin="0" aria-valuemax="5" aria-valuenow="0"><i></i><i></i><i></i><i></i><i></i></div>
           </div>
 
           <ul class="rx-checks" id="checks" aria-label="Before you record">
-            <li class="rx-pill" data-check="face" data-status="unknown"><i aria-hidden="true"></i>Face in frame<span class="sr" data-sr></span></li>
-            <li class="rx-pill" data-check="lighting" data-status="unknown"><i aria-hidden="true"></i>Good lighting<span class="sr" data-sr></span></li>
+            <li class="rx-pill" data-check="face" data-status="unknown" data-video-only><i aria-hidden="true"></i>Face in frame<span class="sr" data-sr></span></li>
+            <li class="rx-pill" data-check="lighting" data-status="unknown" data-video-only><i aria-hidden="true"></i>Good lighting<span class="sr" data-sr></span></li>
             <li class="rx-pill" data-check="quiet" data-status="unknown"><i aria-hidden="true"></i>Quiet room<span class="sr" data-sr></span></li>
-            <li><label class="rx-pill rx-pill-check" data-check="product" data-status="unknown"><input type="checkbox" id="chk-product" /><i aria-hidden="true"></i>Product in hand</label></li>
+            <li data-video-only><label class="rx-pill rx-pill-check" data-check="product" data-status="unknown"><input type="checkbox" id="chk-product" /><i aria-hidden="true"></i>Product in hand</label></li>
           </ul>
           <p class="rx-check-note" id="check-note" role="status"></p>
         </section>
@@ -137,7 +143,7 @@
       <div class="rx-actions" id="actions">
         <p class="rx-info" id="info" role="status">You can re-record before sending. A 3-second countdown starts when you press record.</p>
         <div class="rx-btns" data-for="off ready">
-          <label class="rx-btn rx-btn-secondary rx-file"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15.5V4.5M7.5 8.5 12 4l4.5 4.5M4.5 15.5v3A1.5 1.5 0 0 0 6 20h12a1.5 1.5 0 0 0 1.5-1.5v-3" /></svg>Upload a video<input type="file" id="file-input" accept="video/*" /></label>
+          <label class="rx-btn rx-btn-secondary rx-file"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15.5V4.5M7.5 8.5 12 4l4.5 4.5M4.5 15.5v3A1.5 1.5 0 0 0 6 20h12a1.5 1.5 0 0 0 1.5-1.5v-3" /></svg><span id="upload-label">Upload a video</span><input type="file" id="file-input" accept="video/*" /></label>
           <button id="btn-record" class="rx-btn rx-btn-primary" type="button" disabled><i class="rx-dot" aria-hidden="true"></i>Start recording</button>
         </div>
         <div class="rx-btns" data-for="countdown">

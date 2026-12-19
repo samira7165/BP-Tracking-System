@@ -7,9 +7,11 @@ export const ADDED_COLUMNS: [string, string, string][] = [
   ['recordings', 'appearance_score', "TINYINT UNSIGNED NULL COMMENT 'Attire, expression and body language 0-100' AFTER overall_score"],
   ['scripts', 'keywords', "TEXT NULL COMMENT 'Words the BP must say, JSON list' AFTER language"],
   ['scripts', 'key_points', "TEXT NULL COMMENT 'Points the BP should make, JSON list' AFTER keywords"],
+  ['scripts', 'recording_mode', "VARCHAR(10) NOT NULL DEFAULT 'video' COMMENT 'video or audio: what the BP records' AFTER key_points"],
   ['recordings', 'script_keywords', "TEXT NULL COMMENT 'Copy of the keywords, JSON list' AFTER script_language"],
   ['recordings', 'keywords_said', "TINYINT UNSIGNED NULL AFTER appearance_score"],
   ['recordings', 'keywords_total', "TINYINT UNSIGNED NULL AFTER keywords_said"],
+  ['recordings', 'media', "VARCHAR(10) NOT NULL DEFAULT 'video' COMMENT 'video or audio, copied from the script' AFTER script_keywords"],
   ['courses', 'exam', "LONGTEXT NULL COMMENT 'Spoken exam settings, JSON' AFTER quiz"],
 ];
 

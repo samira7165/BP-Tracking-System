@@ -198,7 +198,7 @@ function showReport(rec) {
 
   el.innerHTML = `
     ${head(`<button class="btn" id="btn-pdf" onclick="downloadPdf()">${icon('download')}Download PDF</button>
-      <a class="btn" href="${esc(rec.videoUrl)}" download="${esc(downloadName(rec))}${esc(videoExtension(rec))}">${icon('download')}Download video</a>
+      <a class="btn" href="${esc(rec.videoUrl)}" download="${esc(downloadName(rec))}${esc(videoExtension(rec))}">${icon('download')}Download ${rec.mode === 'audio' ? 'audio' : 'video'}</a>
       <a class="btn" href="${API}/${rec.id}/report" target="_blank">${icon('file')}JSON</a>${rerun}`)}
 
     <div class="rp-result ${r.verdict}">
@@ -236,8 +236,10 @@ function showReport(rec) {
 
     <div class="rp-media">
       <section>
-        <h3>Recording</h3>
-        <video id="report-video" src="${esc(rec.videoUrl)}" controls preload="metadata"></video>
+        <h3>Recording${rec.mode === 'audio' ? ' (audio only)' : ''}</h3>
+        ${rec.mode === 'audio'
+          ? `<audio id="report-video" src="${esc(rec.videoUrl)}" controls preload="metadata"></audio>`
+          : `<video id="report-video" src="${esc(rec.videoUrl)}" controls preload="metadata"></video>`}
       </section>
       <section>
         <h3>Transcript</h3>

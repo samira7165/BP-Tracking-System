@@ -32,6 +32,7 @@ export class ScriptsService {
       active: dto.active ?? true,
       keywords: dto.keywords ?? [],
       keyPoints: dto.keyPoints ?? [],
+      recordingMode: dto.recordingMode ?? 'video',
       createdAt: now,
       updatedAt: now,
     };
@@ -49,6 +50,7 @@ export class ScriptsService {
       active: dto.active ?? old.active,
       keywords: dto.keywords ?? old.keywords,
       keyPoints: dto.keyPoints ?? old.keyPoints ?? [],
+      recordingMode: dto.recordingMode ?? old.recordingMode ?? 'video',
       updatedAt: new Date().toISOString(),
     };
     await this.store.update(script);

@@ -103,6 +103,8 @@ export interface Recording {
   language?: string;
   /** Copy of the script's keywords at the time of recording */
   keywords?: string[];
+  /** video, or audio only (no snapshots or appearance check). Copied from the script when sent. */
+  mode?: 'video' | 'audio';
   video: {
     fileName: string;
     path: string;

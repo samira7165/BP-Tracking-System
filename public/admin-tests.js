@@ -281,7 +281,7 @@ function questionEditor(q, i, count) {
        <div class="field"><label for="${id('banned')}">Words that must not be said</label><input id="${id('banned')}" value="${esc((q.bannedWords || []).join(', '))}" placeholder="Comma separated" /></div></div>`;
   }
   return `<li class="edit-item">
-    <div class="edit-head"><b>${i + 1}. ${T_TYPES[q.type]}</b><span>
+    <div class="edit-head"><b>${i + 1}. ${T_TYPES[q.type]}${q.aiDraft ? ' <span class="badge tx-ai">AI draft: check before saving</span>' : ''}</b><span>
       <button type="button" class="link" onclick="tMoveQuestion(${i}, -1)" ${i === 0 ? 'disabled' : ''}>Up</button>
       <button type="button" class="link" onclick="tMoveQuestion(${i}, 1)" ${i === count - 1 ? 'disabled' : ''}>Down</button>
       <button type="button" class="link link-danger" onclick="tRemoveQuestion(${i})">Remove</button></span></div>
@@ -320,13 +320,80 @@ function renderTestEditor() {
           <button type="button" class="btn" onclick="tAddQuestion('mcq')">${icon('plus')}Multiple choice</button>
           <button type="button" class="btn" onclick="tAddQuestion('written')">${icon('plus')}Written</button>
           <button type="button" class="btn" onclick="tAddQuestion('video')">${icon('plus')}Video</button></div>
+        ${genPanelHtml()}
       </section>
       ${t.id ? `<section class="panel danger-zone"><div class="panel-head"><h2>Delete exam</h2></div><p class="panel-text">Deletes the exam with all its attempts, answers and videos.</p><div><button type="button" class="btn btn-danger" onclick="deleteTest()">Delete exam</button></div></section>` : ''}
       <div id="test-savebar" class="savebar ${testDirty || !t.id ? 'show' : ''}"><span>${t.id ? 'Unsaved changes' : 'New exam'}</span><span id="test-save-error" class="savebar-error"></span><button class="btn btn-mark" id="btn-save-test">Save exam</button></div>
     </form>`;
-  $('test-form').oninput = () => setTestDirty();
+  $('test-form').oninput = (e) => !e.target.closest('#tx-gen') && setTestDirty();
+  $('gen-file').onchange = () => ($('gen-error').textContent = '');
+  // Enter in a generator field must not save the exam
+  $('tx-gen').onkeydown = (e) => e.key === 'Enter' && e.target.tagName === 'INPUT' && e.preventDefault();
   $('test-form').onsubmit = saveTest;
 }
+
+// ---------- AI questions from a file ----------
+/** Settings kept between redraws of the editor (the chosen file is not: it is used once). */
+const tGen = { mcq: 5, written: 2, video: 1, language: 'auto', focus: '' };
+
+function genPanelHtml() {
+  const n = (k, label) => `<div class="field"><label for="gen-${k}">${label}</label><input id="gen-${k}" type="number" min="0" max="20" value="${tGen[k]}" /></div>`;
+  return `<div class="tx-gen" id="tx-gen">
+    <h3>Make questions from a file</h3>
+    <p class="field-help">Upload training material (PDF, Word .docx or text, up to 15 MB). The AI drafts questions from it and adds them below. Nothing is saved until you check them and press Save exam.</p>
+    <div class="field"><label for="gen-file">File</label><input id="gen-file" type="file" accept=".pdf,.docx,.txt,.md,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain" /></div>
+    <div class="ce-row">${n('mcq', 'Multiple choice')}${n('written', 'Written')}${n('video', 'Video')}
+      <div class="field"><label for="gen-language">Language</label><select id="gen-language">
+        <option value="auto" ${tGen.language === 'auto' ? 'selected' : ''}>Same as the file</option>
+        <option value="en" ${tGen.language === 'en' ? 'selected' : ''}>English</option>
+        <option value="bn" ${tGen.language === 'bn' ? 'selected' : ''}>Bangla</option></select></div></div>
+    <div class="field"><label for="gen-focus">Extra instructions (optional)</label><input id="gen-focus" maxlength="1000" value="${esc(tGen.focus)}" placeholder="For example: focus on the cashback offer and how to sign up" /></div>
+    <div class="tx-gen-go"><button type="button" class="btn btn-mark" id="btn-gen" onclick="tGenerate()">Make questions</button><span id="gen-status" role="status" aria-live="polite"></span></div>
+    <p id="gen-error" class="field-error" role="alert"></p>
+  </div>`;
+}
+
+window.tGenerate = async () => {
+  const file = $('gen-file').files[0];
+  ['mcq', 'written', 'video'].forEach((k) => (tGen[k] = Number($(`gen-${k}`).value) || 0));
+  tGen.language = $('gen-language').value;
+  tGen.focus = $('gen-focus').value.trim();
+  $('gen-error').textContent = '';
+  if (!file) return ($('gen-error').textContent = 'Choose a file first.');
+  if (file.size > 15 * 1024 * 1024) return ($('gen-error').textContent = 'The file is too big. The limit is 15 MB.');
+  const room = 50 - editingTest.questions.length;
+  const want = tGen.mcq + tGen.written + tGen.video;
+  if (!want) return ($('gen-error').textContent = 'Choose how many questions to make.');
+  if (want > room) return ($('gen-error').textContent = `An exam can have at most 50 questions. There is room for ${room} more.`);
+
+  const form = new FormData();
+  form.append('file', file);
+  for (const k of ['mcq', 'written', 'video', 'language', 'focus']) form.append(k, String(tGen[k]));
+  $('btn-gen').disabled = true;
+  $('gen-status').textContent = 'Reading the file and writing questions. This can take up to a minute…';
+  try {
+    const res = await fetch(`${T_API}/tests/generate-questions`, { method: 'POST', body: form });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      if (res.status === 401) showLogin();
+      throw new Error(res.status === 413 ? 'The file is too big. The limit is 15 MB.' : errorText(data, res.statusText));
+    }
+    readTestEditor();
+    const first = editingTest.questions.length;
+    editingTest.questions.push(...data.questions.map((q) => ({ ...q, id: tId(), aiDraft: true })));
+    renderTestEditor();
+    setTestDirty();
+    const made = data.questions.length;
+    const note = [made < want ? `${want - made} could not be made` : '', data.cut ? 'the file was long, so only the first part was used' : ''].filter(Boolean).join('; ');
+    toast(`Added ${made} question${made === 1 ? '' : 's'}${note ? ` (${note})` : ''}. Check them, then save the exam.`);
+    document.querySelectorAll('.edit-item')[first]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } catch (e) {
+    $('gen-error').textContent = e.message;
+    $('gen-status').textContent = '';
+  } finally {
+    if ($('btn-gen')) $('btn-gen').disabled = false;
+  }
+};
 
 async function saveTest(e) {
   e.preventDefault();

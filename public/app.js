@@ -43,6 +43,13 @@ let checks = { face: 'unknown', lighting: 'unknown', quiet: 'unknown', eye: null
 let words = { lines: [], said: '' };
 
 const script = () => scripts.find((s) => s.id === $('script-select').value);
+/** The chosen script is audio only: microphone, no camera. */
+const audioMode = () => script()?.recordingMode === 'audio';
+/** What the open microphone/camera or the current take was made for: 'audio', 'video' or null. */
+let mediaMode = null;
+const player = () => (mediaMode === 'audio' ? $('playback-audio') : $('playback'));
+/** Checks that apply: no face or lighting check without a camera. */
+const activeChecks = () => (audioMode() ? ['quiet'] : ['face', 'lighting', 'quiet']);
 const target = () => Pace.targetRange(Pace.countWords(script()?.text || ''));
 
 // ---------- state ----------
@@ -77,9 +84,12 @@ function render() {
   $('rec-progress').hidden = !live;
   $('live-hints').hidden = !live;
   $('countdown').hidden = state !== 'countdown';
-  $('preview').hidden = state === 'review' || state === 'sending';
-  $('playback').hidden = !(state === 'review' || state === 'sending');
-  $('review-meta').hidden = $('playback').hidden;
+  const reviewing = state === 'review' || state === 'sending';
+  $('preview').hidden = reviewing;
+  $('playback').hidden = !reviewing || mediaMode === 'audio';
+  $('playback-audio').hidden = !reviewing || mediaMode !== 'audio';
+  $('audio-text').hidden = reviewing;
+  $('review-meta').hidden = !reviewing;
   $('devices').hidden = state === 'review' || state === 'sending';
   $('checks').hidden = state === 'review' || state === 'sending';
   $('check-note').hidden = $('checks').hidden;
@@ -95,10 +105,11 @@ function render() {
   updateCameraChip();
   $('view-studio').hidden = state === 'sent' || !me || !$('view-details').hidden;
   $('view-sent').hidden = state !== 'sent';
-  $('info').textContent = INFO[state] ?? '';
+  $('info').textContent = (audioMode() && INFO_AUDIO[state]) || INFO[state] || '';
   if (!live) renderScriptLines(-1);
 }
 
+const INFO_AUDIO = { review: 'Listen back. Send it when you are happy, or record again.' };
 const INFO = {
   off: 'You can re-record before sending. A 3-second countdown starts when you press record.',
   ready: 'You can re-record before sending. A 3-second countdown starts when you press record.',
@@ -122,6 +133,7 @@ function stopEverything() {
   transcript?.stop();
   devices.stop();
   face = mic = null;
+  if (!take) mediaMode = null;
 }
 
 // ---------- details (until there are accounts) ----------
@@ -204,6 +216,36 @@ function markKeywords(text, keywords) {
 
 const LANGUAGE = { en: 'In English', bn: 'In Bangla' };
 
+/** Camera or microphone only, from the chosen script. Switching type closes what is open. */
+function applyMode() {
+  const audio = audioMode();
+  const mode = audio ? 'audio' : 'video';
+  $('view-studio').dataset.media = mode;
+  $('lead').textContent = audio
+    ? 'Read the script aloud. The AI checks what you say and how you say it. This script is audio only: no camera needed.'
+    : 'Read the script to the camera. The AI checks what you say, how you say it and how you present yourself.';
+  $('off-title').textContent = audio ? "Let's check your microphone" : "Let's get you on camera";
+  $('off-text').textContent = audio ? 'Find a quiet spot and hold your phone about a hand\'s width from your mouth.' : 'Find a quiet, bright spot, hold your phone at eye level and keep your face inside the outline.';
+  $('btn-camera-label').textContent = audio ? 'Turn on microphone' : 'Turn on camera & mic';
+  $('camera-card').setAttribute('aria-label', audio ? 'Microphone' : 'Camera');
+  $('upload-label').textContent = audio ? 'Upload a recording' : 'Upload a video';
+  $('file-input').accept = audio ? 'audio/*,video/*' : 'video/*';
+  if (!mediaMode || mediaMode === mode) return;
+  // The other type is open: close it, and drop a take made for the other type
+  if (state === 'ready') {
+    stopEverything();
+    mediaMode = null;
+    go('cameraOff');
+  } else if (state === 'review') {
+    if (take?.url) URL.revokeObjectURL(take.url);
+    take = null;
+    player().removeAttribute('src');
+    stopEverything();
+    mediaMode = null;
+    go('rerecordNoCamera');
+  }
+}
+
 function showScript() {
   const s = script();
   if (!s) {
@@ -226,6 +268,7 @@ function showScript() {
   $('points-wrap').hidden = !points.length;
   $('points').innerHTML = points.map((p, i) => `<li data-i="${i}"><i aria-hidden="true"></i><span>${esc(p)}</span><span class="sr" data-sr></span></li>`).join('');
   $('rec-goal').textContent = Pace.rangeLabel(t);
+  applyMode();
   const takes = store.get('sc_take_counts', {});
   $('eyebrow').textContent = `Practice · ${s.title} · Take ${(takes[s.id] || 0) + 1}`;
   render();
@@ -281,7 +324,8 @@ async function openCamera(ids) {
   $('camera-error').hidden = true;
   $('btn-camera').disabled = true;
   try {
-    const stream = await devices.open(ids);
+    const stream = await devices.open({ ...ids, audioOnly: audioMode() });
+    mediaMode = audioMode() ? 'audio' : 'video';
     const v = $('preview');
     v.srcObject = stream;
     v.muted = true;
@@ -320,6 +364,7 @@ function startChecks(stream) {
     if (background !== null && state !== 'recording') setCheck('quiet', background < 0.02 ? 'pass' : 'warn');
   });
   if (!mic.supported) $('meter').hidden = true;
+  if (mediaMode === 'audio') return;
   face = useFaceChecks($('preview'), (r) => {
     setCheck('lighting', r.lighting);
     setCheck('face', r.face);
@@ -348,12 +393,12 @@ function setCheck(name, status) {
 $('chk-product').onchange = () => setCheck('product', $('chk-product').checked ? 'pass' : 'unknown');
 
 function updateCheckNote() {
-  const warn = ['face', 'lighting', 'quiet'].filter((k) => checks[k] === 'warn').map((k) => CHECK_TEXT[k].warn);
+  const warn = activeChecks().filter((k) => checks[k] === 'warn').map((k) => CHECK_TEXT[k].warn);
   $('check-note').textContent = warn.length ? `Tip: ${warn.join('; ')}. You can still record.` : '';
 }
 
 function updateCameraChip() {
-  const text = { off: 'Camera off', ready: 'Camera on', countdown: 'Get ready', recording: 'REC', paused: 'Paused', review: 'Your take', sending: 'Your take' }[state] || '';
+  const text = { off: audioMode() ? 'Mic off' : 'Camera off', ready: audioMode() ? 'Mic on' : 'Camera on', countdown: 'Get ready', recording: 'REC', paused: 'Paused', review: 'Your take', sending: 'Your take' }[state] || '';
   $('chip-cam').dataset.kind = state === 'recording' ? 'rec' : state === 'off' ? 'off' : 'on';
   if (state !== 'recording') $('chip-cam-text').textContent = text;
 }
@@ -361,7 +406,7 @@ function updateCameraChip() {
 // ---------- recording ----------
 $('btn-record').onclick = () => {
   if (!go('record')) return;
-  const warn = ['face', 'lighting', 'quiet'].filter((k) => checks[k] === 'warn');
+  const warn = activeChecks().filter((k) => checks[k] === 'warn');
   if (warn.length) $('info').textContent = `Heads up: ${warn.map((k) => CHECK_TEXT[k].warn).join('; ')}. Recording anyway.`;
   countdown();
 };
@@ -543,8 +588,7 @@ function setTake(file, seconds) {
   take = { file, seconds, url: URL.createObjectURL(file) };
   sent = false;
   delete $('upload').dataset.failed;
-  const v = $('playback');
-  v.src = take.url;
+  player().src = take.url;
   $('review-meta').innerHTML = `<span><b>${seconds ? Pace.clock(seconds) : '–'}</b> long</span><span><b>${(file.size / 1024 / 1024).toFixed(1)} MB</b></span>${seconds && seconds < target().min ? `<span class="rx-warn">Shorter than the ${Pace.rangeLabel(target())} target</span>` : ''}`;
   render();
 }
@@ -554,11 +598,15 @@ $('file-input').onchange = async (e) => {
   const file = e.target.files[0];
   e.target.value = '';
   if (!file) return;
-  if (!file.type.startsWith('video/')) return toast('Choose a video file.', true);
-  if (file.size > MAX_UPLOAD_MB * 1024 * 1024) return toast(`This video is too big. The limit is ${MAX_UPLOAD_MB} MB.`, true);
+  const audio = audioMode();
+  const kind = audio ? 'recording' : 'video';
+  if (!(file.type.startsWith('video/') || (audio && file.type.startsWith('audio/')))) return toast(audio ? 'Choose an audio or video file.' : 'Choose a video file. This script needs the camera.', true);
+  if (file.size > MAX_UPLOAD_MB * 1024 * 1024) return toast(`This ${kind} is too big. The limit is ${MAX_UPLOAD_MB} MB.`, true);
   const seconds = await videoLength(file);
-  if (seconds && seconds > target().limit) return toast(`This video is ${Pace.clock(seconds)} long. The limit for this script is ${Pace.clock(target().limit)}.`, true);
-  if (go('upload')) setTake(file, seconds);
+  if (seconds && seconds > target().limit) return toast(`This ${kind} is ${Pace.clock(seconds)} long. The limit for this script is ${Pace.clock(target().limit)}.`, true);
+  if (!go('upload')) return;
+  mediaMode = audio ? 'audio' : 'video';
+  setTake(file, seconds);
 };
 
 /** Length of a video file in seconds, or 0 when the browser cannot tell. */
@@ -580,7 +628,7 @@ function videoLength(file) {
 
 // ---------- review and send ----------
 $('btn-rerecord').onclick = () => {
-  $('playback').pause();
+  player().pause();
   go(devices.current() ? 'rerecord' : 'rerecordNoCamera');
 };
 
@@ -591,7 +639,7 @@ function send() {
   const s = script();
   if (!take || !s || !me) return;
   if (!go('send')) return;
-  $('playback').pause();
+  player().pause();
   delete $('upload').dataset.failed;
   const form = new FormData();
   form.append('scriptId', s.id);
@@ -608,7 +656,7 @@ function send() {
       body = JSON.parse(xhr.responseText);
     } catch {}
     if (xhr.status >= 300) {
-      failed(xhr.status === 413 ? 'This video is too big to send. Record a shorter one.' : errorText(body, 'Sending did not work.'));
+      failed(xhr.status === 413 ? `This ${mediaMode === 'audio' ? 'recording' : 'video'} is too big to send. Record a shorter one.` : errorText(body, 'Sending did not work.'));
       // Script changed or withdrawn by the admin: load the current version, keep the take
       if (xhr.status === 404 || xhr.status === 409) loadScripts();
       return;
@@ -648,7 +696,8 @@ function failed(message) {
 $('btn-again').onclick = () => {
   if (take?.url) URL.revokeObjectURL(take.url);
   take = null;
-  $('playback').removeAttribute('src');
+  player().removeAttribute('src');
+  if (!devices.current()) mediaMode = null;
   showScript();
   go(devices.current() ? 'again' : 'againNoCamera');
 };

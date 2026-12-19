@@ -347,7 +347,7 @@ function summary(t: Test) {
   };
 }
 
-function validateQuestions(v: unknown): TestQuestion[] {
+export function validateQuestions(v: unknown): TestQuestion[] {
   if (v === undefined) return [];
   if (!Array.isArray(v)) throw new BadRequestException('Questions must be a list.');
   if (v.length > MAX_QUESTIONS) throw new BadRequestException(`An exam can have at most ${MAX_QUESTIONS} questions.`);

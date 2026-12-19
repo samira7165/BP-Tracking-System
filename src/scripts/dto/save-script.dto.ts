@@ -1,5 +1,6 @@
 import { Transform } from 'class-transformer';
-import { ArrayMaxSize, IsArray, IsBoolean, IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
+import { RECORDING_MODES, RecordingMode } from '../script.types';
 
 const Trim = () => Transform(({ value }) => (typeof value === 'string' ? value.trim() : value));
 
@@ -48,4 +49,9 @@ export class SaveScriptDto {
   @IsString({ each: true })
   @MaxLength(200, { each: true, message: 'A key point can be at most 200 characters.' })
   keyPoints?: string[];
+
+  /** video (camera and microphone) or audio (microphone only) */
+  @IsOptional()
+  @IsIn(RECORDING_MODES, { message: 'Recording type must be video or audio.' })
+  recordingMode?: RecordingMode;
 }

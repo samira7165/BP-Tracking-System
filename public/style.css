@@ -701,6 +701,16 @@ tbody tr:hover td { background: #fffaea; }
 .tx-show { width: auto !important; min-width: 260px; }
 .tx-add { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .tx-add > span { color: var(--ink-2); margin-right: 4px; }
+.tx-gen { display: grid; gap: 14px; margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line); }
+.tx-gen h3 { margin: 0; font-size: 1.05rem; }
+.tx-gen h3 + .field-help { margin-top: -10px; }
+.tx-gen .field { margin: 0; }
+.tx-gen .ce-row .field { width: 120px; }
+.tx-gen .ce-row .field:last-child { width: 180px; }
+.tx-gen .field-error:empty { display: none; }
+.tx-gen-go { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.tx-gen-go span { color: var(--ink-2); }
+.tx-ai { margin-left: 8px; font-size: .8rem; font-weight: 600; vertical-align: 1px; }
 .ans-list { list-style: none; display: grid; gap: 0; margin-top: 4px; }
 .ans { display: grid; gap: 12px; padding: 24px 0 26px; border-top: 1px solid var(--line); }
 .ans-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
@@ -746,3 +756,8 @@ tbody tr:hover td { background: #fffaea; }
 
 /* ---------- headings: Space Grotesk on every page ---------- */
 h1, h2, h3, .wordmark, .rp-score b, .rp-verdict, .tile dd, .result-score b, .ans-mark b { font-family: var(--font-head); font-stretch: normal; letter-spacing: -0.01em; }
+
+/* Recording type in the script editor, audio-only recordings in the report */
+.rec-mode { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; }
+.rec-mode legend { padding: 0; margin-bottom: 4px; font-size: .9rem; font-weight: 500; color: var(--ink-2); }
+.rp-media audio { display: block; width: 100%; }

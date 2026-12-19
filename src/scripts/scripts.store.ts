@@ -40,6 +40,7 @@ const toRow = (s: Script): Row => ({
   active: s.active ? 1 : 0,
   keywords: s.keywords.length ? JSON.stringify(s.keywords) : null,
   key_points: s.keyPoints?.length ? JSON.stringify(s.keyPoints) : null,
+  recording_mode: s.recordingMode === 'audio' ? 'audio' : 'video',
   updated_at: new Date(s.updatedAt),
 });
 
@@ -51,6 +52,7 @@ const toScript = (row: Row): Script => ({
   active: !!row.active,
   keywords: row.keywords ? JSON.parse(row.keywords) : [],
   keyPoints: row.key_points ? JSON.parse(row.key_points) : [],
+  recordingMode: row.recording_mode === 'audio' ? 'audio' : 'video',
   createdAt: row.created_at.toISOString(),
   updatedAt: row.updated_at.toISOString(),
 });

@@ -169,7 +169,7 @@ function showSetup() {
 // ---------- scripts ----------
 /** "a, b" or one per line -> ["a", "b"] */
 const splitKeywords = (text) => text.split(/[,\n،]/).map((k) => k.trim()).filter(Boolean);
-const payload = (s) => ({ title: s.title, text: s.text, language: s.language || '', active: s.active, keywords: s.keywords || [], keyPoints: s.keyPoints || [] });
+const payload = (s) => ({ title: s.title, text: s.text, language: s.language || '', active: s.active, keywords: s.keywords || [], keyPoints: s.keyPoints || [], recordingMode: s.recordingMode === 'audio' ? 'audio' : 'video' });
 
 async function loadScripts() {
   try {
@@ -185,12 +185,13 @@ async function loadScripts() {
   $('scripts-summary').textContent = scripts.length ? `${shown} of ${scripts.length} shown on the recording page` : '';
   $('scripts').innerHTML = scripts.length
     ? `<table>
-        <thead><tr><th>Script</th><th>Language</th><th>Recording page</th><th>Updated</th><th><span class="sr">Actions</span></th></tr></thead>
+        <thead><tr><th>Script</th><th>Language</th><th>Records</th><th>Recording page</th><th>Updated</th><th><span class="sr">Actions</span></th></tr></thead>
         <tbody>${scripts
           .map(
             (s) => `<tr>
               <td class="cell-main"><button class="row-title" onclick="editScript('${s.id}')">${esc(s.title)}</button><span class="excerpt">${s.keywords?.length ? `<b class="kw-count">${s.keywords.length} keyword${s.keywords.length === 1 ? '' : 's'}</b> ` : ''}${esc(s.text.slice(0, 140))}</span></td>
               <td data-l="Language">${esc(LANGUAGES[s.language] || s.language || 'English or Bangla')}</td>
+              <td data-l="Records">${s.recordingMode === 'audio' ? 'Audio only' : 'Video'}</td>
               <td data-l="Recording page"><span class="state ${s.active ? 'on' : ''}">${s.active ? 'Shown' : 'Hidden'}</span></td>
               <td data-l="Updated" class="num">${fmtDate(s.updatedAt)}</td>
               <td class="cell-actions">
@@ -215,6 +216,7 @@ function openEditor(script) {
     $('key-points').value = (script.keyPoints || []).join('\n');
     $('language').value = script.language || '';
     $('active').checked = script.active;
+    $(script.recordingMode === 'audio' ? 'mode-audio' : 'mode-video').checked = true;
   }
   $('form-title').textContent = script ? 'Edit script' : 'New script';
   $('btn-save').textContent = script ? 'Save changes' : 'Add script';
@@ -238,7 +240,7 @@ $('script-form').onsubmit = async (e) => {
   e.preventDefault();
   showError('form-error');
   $('btn-save').disabled = true;
-  const body = payload({ title: $('title').value, text: $('text').value, language: $('language').value, active: $('active').checked, keywords: splitKeywords($('keywords').value), keyPoints: $('key-points').value.split('\n').map((k) => k.trim()).filter(Boolean) });
+  const body = payload({ title: $('title').value, text: $('text').value, language: $('language').value, active: $('active').checked, keywords: splitKeywords($('keywords').value), keyPoints: $('key-points').value.split('\n').map((k) => k.trim()).filter(Boolean), recordingMode: $('mode-audio').checked ? 'audio' : 'video' });
   try {
     if (editingId) await api(`/api/admin/scripts/${editingId}`, { method: 'PUT', body });
     else await api('/api/admin/scripts', { method: 'POST', body });
@@ -336,7 +338,7 @@ function renderHistory() {
               <td data-l="Script">${esc(r.title || 'Untitled')}</td>
               <td data-l="Script check">${resultCell(r)}</td>
               <td data-l="Keywords" class="num">${r.keywordsTotal ? `<span class="${r.keywordsSaid === r.keywordsTotal ? 'kw-all' : 'kw-some'}"><b>${r.keywordsSaid}</b> of ${r.keywordsTotal}</span>` : '<span class="result busy">–</span>'}</td>
-              <td data-l="Appearance" class="num">${r.appearanceScore == null ? '<span class="result busy">–</span>' : `<b>${r.appearanceScore}</b>/100`}</td>
+              <td data-l="Appearance" class="num">${r.mode === 'audio' ? '<span class="result busy">Audio only</span>' : r.appearanceScore == null ? '<span class="result busy">–</span>' : `<b>${r.appearanceScore}</b>/100`}</td>
               <td data-l="Recorded" class="num">${fmtDate(r.createdAt)}</td>
               <td class="cell-actions">
                 <a class="link" href="#recordings/${r.id}">View</a>

@@ -2,12 +2,13 @@ import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Param, Pa
 import { FileInterceptor } from '@nestjs/platform-express';
 import { randomUUID } from 'crypto';
 import { Response } from 'express';
-import { diskStorage } from 'multer';
+import { diskStorage, memoryStorage } from 'multer';
 import { unlink } from 'fs/promises';
 import { extname } from 'path';
 import { AdminGuard } from '../admin/admin.guard';
 import { ANSWER_DIR, ensureDirs } from '../common/paths';
 import { DashboardService } from './dashboard.service';
+import { QuestionGeneratorService } from './question-generator.service';
 import { DIVISIONS } from './regions';
 import { TestsService } from './tests.service';
 
@@ -32,6 +33,13 @@ const answerUpload = FileInterceptor('video', {
     if (/^video\//.test(file.mimetype)) return cb(null, true);
     cb(new BadRequestException('Only video files can be sent: the AI checks how you present too.'), false);
   },
+});
+
+/** A PDF, Word or text file to make questions from. Kept in memory: it is read once and never stored. */
+const SOURCE_MAX_MB = 15;
+const sourceUpload = FileInterceptor('file', {
+  storage: memoryStorage(),
+  limits: { fileSize: SOURCE_MAX_MB * 1024 * 1024, files: 1 },
 });
 
 const send = (res: Response, f: { path: string; mime: string }) => {
@@ -100,6 +108,7 @@ export class AdminTestsController {
   constructor(
     private readonly tests: TestsService,
     private readonly dashboard: DashboardService,
+    private readonly generator: QuestionGeneratorService,
   ) {}
 
   @Get('dashboard')
@@ -115,6 +124,15 @@ export class AdminTestsController {
   @Post('tests')
   create(@Body() body: Record<string, unknown>) {
     return this.tests.saveTest(undefined, body ?? {});
+  }
+
+  /** Drafts questions from a file. Returns them without saving: the admin checks them and saves the exam. */
+  @Post('tests/generate-questions')
+  @HttpCode(200)
+  @UseInterceptors(sourceUpload)
+  generate(@UploadedFile() file: Express.Multer.File, @Body() body: Record<string, unknown>) {
+    if (!file) throw new BadRequestException('Choose a PDF, Word (.docx) or text file first.');
+    return this.generator.generate(file, QuestionGeneratorService.options(body ?? {}));
   }
 
   @Get('tests/:id')

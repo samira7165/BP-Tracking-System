@@ -5,7 +5,8 @@
 function useMediaDevices() {
   let stream = null;
 
-  async function open({ cameraId, micId } = {}) {
+  /** audioOnly: microphone only, for audio-only scripts. */
+  async function open({ cameraId, micId, audioOnly = false } = {}) {
     if (!navigator.mediaDevices?.getUserMedia) {
       const e = new Error('insecure');
       e.name = 'InsecureContext';
@@ -13,7 +14,7 @@ function useMediaDevices() {
     }
     const next = await navigator.mediaDevices.getUserMedia({
       // 720p at most keeps uploads small on mobile data
-      video: { deviceId: cameraId ? { exact: cameraId } : undefined, width: { ideal: 1280, max: 1280 }, height: { ideal: 720, max: 720 }, frameRate: { ideal: 30, max: 30 } },
+      video: audioOnly ? false : { deviceId: cameraId ? { exact: cameraId } : undefined, width: { ideal: 1280, max: 1280 }, height: { ideal: 720, max: 720 }, frameRate: { ideal: 30, max: 30 } },
       audio: { deviceId: micId ? { exact: micId } : undefined, echoCancellation: true, noiseSuppression: true },
     });
     stop();
@@ -103,9 +104,13 @@ function useMicLevel(stream, onLevel) {
 
 /** Records the stream; pause and resume keep one file. The time excludes pauses. */
 function useRecorder(stream, { onStop }) {
-  const types = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4;codecs=avc1,mp4a', 'video/mp4'];
+  // No camera track: an audio-only script
+  const audioOnly = !stream.getVideoTracks().length;
+  const types = audioOnly
+    ? ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus']
+    : ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4;codecs=avc1,mp4a', 'video/mp4'];
   const mimeType = types.find((t) => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || '';
-  const options = { videoBitsPerSecond: 1_500_000, audioBitsPerSecond: 96_000 };
+  const options = audioOnly ? { audioBitsPerSecond: 96_000 } : { videoBitsPerSecond: 1_500_000, audioBitsPerSecond: 96_000 };
   if (mimeType) options.mimeType = mimeType;
   const recorder = new MediaRecorder(stream, options);
   const chunks = [];
@@ -117,8 +122,9 @@ function useRecorder(stream, { onStop }) {
   recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
   recorder.onstop = () => {
     if (discard) return;
-    const type = (recorder.mimeType || mimeType || 'video/webm').split(';')[0];
-    const file = new File(chunks, type.includes('mp4') ? 'pitch.mp4' : 'pitch.webm', { type });
+    const type = (recorder.mimeType || mimeType || (audioOnly ? 'audio/webm' : 'video/webm')).split(';')[0];
+    const ext = type.includes('mp4') ? (audioOnly ? '.m4a' : '.mp4') : type.includes('ogg') ? '.ogg' : '.webm';
+    const file = new File(chunks, `pitch${ext}`, { type });
     onStop(file, elapsed());
   };
 

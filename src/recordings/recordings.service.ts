@@ -89,6 +89,7 @@ export class RecordingsService implements OnApplicationBootstrap, OnModuleDestro
       script: script.text,
       language: script.language,
       keywords: script.keywords,
+      mode: script.recordingMode === 'audio' ? 'audio' : 'video',
       video: {
         fileName: file.filename,
         path: file.path,
@@ -103,7 +104,7 @@ export class RecordingsService implements OnApplicationBootstrap, OnModuleDestro
       await unlink(file.path).catch(() => undefined);
       throw e;
     }
-    this.logger.log(`Saved video ${rec.id} (${(file.size / 1024 / 1024).toFixed(1)} MB)`);
+    this.logger.log(`Saved ${rec.mode} ${rec.id} (${(file.size / 1024 / 1024).toFixed(1)} MB)`);
 
     // The client polls for its place in line and the result.
     this.jobs.add('recording', rec.id);
@@ -168,9 +169,11 @@ export class RecordingsService implements OnApplicationBootstrap, OnModuleDestro
       await this.store.update(id, { status: 'extracting_audio', attempts: (rec.attempts ?? 0) + 1 });
       const audio = await this.audio.extract(rec.video.path);
       let transcript;
-      let shots;
+      let shots: { n: number; atSec: number; path: string }[] = [];
+      const withPicture = rec.mode !== 'audio';
       try {
-        shots = await this.audio.snapshots(rec.video.path, id, audio.durationSec);
+        // Audio-only scripts: no picture to check
+        if (withPicture) shots = await this.audio.snapshots(rec.video.path, id, audio.durationSec);
         await this.store.update(id, { status: 'transcribing' });
         transcript = await this.transcription.transcribe(audio, rec.language);
       } finally {
@@ -178,12 +181,14 @@ export class RecordingsService implements OnApplicationBootstrap, OnModuleDestro
         await unlink(audio.path).catch(() => undefined);
       }
 
-      await this.store.update(id, { transcript, status: 'checking_snapshots' });
+      await this.store.update(id, { transcript, status: withPicture ? 'checking_snapshots' : 'analyzing' });
       // The snapshots are kept so the admin can see what the AI saw
-      const appearance = await this.appearance.review(
-        shots.map(({ n, atSec }) => ({ n, atSec })),
-        shots.map((s) => s.path),
-      );
+      const appearance = withPicture
+        ? await this.appearance.review(
+            shots.map(({ n, atSec }) => ({ n, atSec })),
+            shots.map((s) => s.path),
+          )
+        : undefined;
 
       await this.store.update(id, { status: 'analyzing' });
       const report = { ...(await this.analysis.analyze(rec.script, transcript.text, rec.language ?? transcript.language, rec.keywords ?? [])), appearance };

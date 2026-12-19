@@ -17,6 +17,7 @@ export interface RecordingSummary {
   keywordsTotal?: number;
   error?: string;
   needsRetake?: boolean;
+  mode: 'video' | 'audio';
 }
 
 /** Columns for the fields that are present; a field set to undefined clears its columns. */
@@ -30,6 +31,7 @@ export function recordingToRow(rec: Partial<Recording>): Row {
   if (has('script')) row.script_text = rec.script;
   if (has('language')) row.script_language = rec.language ?? null;
   if (has('keywords')) row.script_keywords = rec.keywords?.length ? JSON.stringify(rec.keywords) : null;
+  if (has('mode')) row.media = rec.mode === 'audio' ? 'audio' : 'video';
   if (has('error')) row.error = rec.error ?? null;
   if (has('needsRetake')) row.needs_retake = rec.needsRetake ? 1 : 0;
   if (has('attempts')) row.attempts = rec.attempts ?? 0;
@@ -76,6 +78,7 @@ export function rowToRecording(row: Row): Recording {
     script: row.script_text,
     language: row.script_language ?? undefined,
     keywords: row.script_keywords ? JSON.parse(row.script_keywords) : [],
+    mode: row.media === 'audio' ? 'audio' : 'video',
     video: {
       fileName,
       path: join(UPLOADS_DIR, fileName),
@@ -115,5 +118,6 @@ export function rowToSummary(row: Row): RecordingSummary {
     keywordsTotal: row.keywords_total ?? undefined,
     error: row.error ?? undefined,
     needsRetake: !!row.needs_retake,
+    mode: row.media === 'audio' ? 'audio' : 'video',
   };
 }

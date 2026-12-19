@@ -10,7 +10,7 @@ export class ScriptsController {
 
   @Get()
   async list() {
-    return (await this.scripts.active()).map(({ id, title, text, language, keywords, keyPoints, updatedAt }) => ({ id, title, text, language, keywords, keyPoints: keyPoints ?? [], updatedAt }));
+    return (await this.scripts.active()).map(({ id, title, text, language, keywords, keyPoints, recordingMode, updatedAt }) => ({ id, title, text, language, keywords, keyPoints: keyPoints ?? [], recordingMode: recordingMode ?? 'video', updatedAt }));
   }
 }
 
