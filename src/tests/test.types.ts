@@ -20,8 +20,10 @@ export interface TestQuestion {
   correct?: number;
   /** written: the model answer the AI compares with (never shown to the BP) */
   modelAnswer?: string;
-  /** video: the ideal pitch the AI compares with (never shown to the BP) */
+  /** video: the script or ideal pitch the AI compares with. The BP sees it only with showScript. */
   referenceScript?: string;
+  /** video: the BP can read the script while answering */
+  showScript?: boolean;
   /** video and written: points that must be covered */
   keyPoints?: string[];
   /** video: brand words that should be used, and words that must not be */
@@ -46,6 +48,8 @@ export interface Test {
   courseId?: string;
   /** The lesson of courseId this is the test of. Shown there, not in the list of exams. */
   lessonId?: string;
+  /** Practice made by the AI for this account; nobody else can open it */
+  practiceFor?: string;
   /** The reference script brand promoters may read, typed or taken from a Word or text file */
   studyText?: string;
   /** The same as a PDF */
@@ -125,6 +129,8 @@ export interface TestSubmission {
   bpName: string;
   /** The account; empty for attempts from before there were accounts */
   bpId?: string;
+  /** An attempt at a practice exam */
+  practice?: boolean;
   division: string;
   district: string;
   attemptNo: number;

@@ -423,7 +423,12 @@ async function loadSettings() {
 
 function showSettings(data) {
   const editing = promptChanged();
+  const examEditing = examPromptChanged();
   settings = data;
+  if (!examEditing) $('exam-prompt').value = data.examPrompt;
+  $('exam-prompt-status').textContent = data.examPrompt ? 'Your own instructions' : 'Built-in rules only';
+  $('exam-prompt-status').classList.toggle('on', !!data.examPrompt);
+  $('btn-save-exam-prompt').disabled = !examPromptChanged();
   const { source, lastFour } = data.apiKey;
   $('key-status').textContent = source ? `Key ending in ${lastFour}${source === 'env' ? ', from the .env file' : ''}` : 'No key yet';
   $('key-status').classList.toggle('on', !!source);
@@ -499,6 +504,24 @@ $('dress-form').onsubmit = async (e) => {
   }
 };
 
+function examPromptChanged() {
+  return !!settings && $('exam-prompt').value.trim() !== settings.examPrompt;
+}
+$('exam-prompt').oninput = () => ($('btn-save-exam-prompt').disabled = !examPromptChanged());
+
+$('exam-prompt-form').onsubmit = async (e) => {
+  e.preventDefault();
+  showError('exam-prompt-error');
+  try {
+    const data = await api('/api/admin/settings/exam-prompt', { method: 'PUT', body: { prompt: $('exam-prompt').value } });
+    $('exam-prompt').value = data.examPrompt;
+    showSettings(data);
+    toast('Exam prompt saved. New answers will be marked with it.');
+  } catch (err) {
+    showError('exam-prompt-error', err.message);
+  }
+};
+
 function promptChanged() {
   return !!settings && $('prompt').value.trim() !== settings.prompt.text;
 }
@@ -532,7 +555,7 @@ $('btn-default-prompt').onclick = async () => {
 };
 
 window.addEventListener('beforeunload', (e) => {
-  if (signedIn && promptChanged()) e.preventDefault();
+  if (signedIn && (promptChanged() || examPromptChanged())) e.preventDefault();
 });
 
 // ---------- start ----------

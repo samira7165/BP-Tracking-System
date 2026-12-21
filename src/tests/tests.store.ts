@@ -13,7 +13,7 @@ export class TestsStore {
 
   // ---------- exams ----------
   async listTests(activeOnly = false): Promise<Test[]> {
-    const rows = await this.db.query(`SELECT * FROM tests ${activeOnly ? 'WHERE active = 1' : ''} ORDER BY created_at DESC, id`);
+    const rows = await this.db.query(`SELECT * FROM tests WHERE practice_for IS NULL ${activeOnly ? 'AND active = 1' : ''} ORDER BY created_at DESC, id`);
     return rows.map(toTest);
   }
 
@@ -31,6 +31,7 @@ export class TestsStore {
       max_attempts: t.maxAttempts,
       course_id: t.courseId ?? null,
       lesson_id: t.lessonId ?? null,
+      practice_for: t.practiceFor ?? null,
       study_text: t.studyText || null,
       study_file: t.studyFile?.file ?? null,
       study_file_name: t.studyFile?.name ?? null,
@@ -46,6 +47,30 @@ export class TestsStore {
   async courseOutlines(): Promise<Map<string, { title: string; active: boolean; lessons: { id: string; title: string }[] }>> {
     const rows = await this.db.query('SELECT id, title, active, lessons FROM courses');
     return new Map(rows.map((r) => [r.id as string, { title: r.title as string, active: !!r.active, lessons: (JSON.parse(r.lessons || '[]') as { id: string; title: string }[]).map(({ id, title }) => ({ id, title })) }]));
+  }
+
+  /** What brand promoters learn from: shown lessons and scripts, for the AI to make practice questions with. */
+  async trainingTexts(): Promise<{ title: string; text: string }[]> {
+    const [courses, scripts] = await Promise.all([this.db.query('SELECT title, lessons FROM courses WHERE active = 1 ORDER BY created_at DESC, id LIMIT 200'), this.db.query('SELECT title, text FROM scripts WHERE active = 1 ORDER BY created_at DESC, id LIMIT 200')]);
+    return [
+      ...scripts.map((r) => ({ title: r.title as string, text: r.text as string })),
+      ...courses.flatMap((r) => (JSON.parse(r.lessons || '[]') as { title: string; body?: string }[]).map((l) => ({ title: `${r.title}: ${l.title}`, text: l.body ?? '' }))),
+    ];
+  }
+
+  /** One BP's practice exams, newest first, with how the attempts went. */
+  async practicesOf(bpId: string) {
+    const [tests, attempts] = await Promise.all([this.db.query('SELECT * FROM tests WHERE practice_for = ? ORDER BY created_at DESC, id LIMIT 50', [bpId]), this.attemptsOfBp(bpId)]);
+    return tests.map(toTest).map((t) => {
+      const own = attempts.filter((a) => a.testId === t.id);
+      const done = own.filter((a) => a.status === 'done');
+      return { id: t.id, title: t.title, topic: t.description, createdAt: t.createdAt, questionCount: t.questions.length, lastId: own.at(-1)?.id, lastStatus: own.at(-1)?.status, best: done.length ? Math.max(...done.map((a) => a.percent ?? 0)) : undefined };
+    });
+  }
+
+  async practicesSince(bpId: string, since: Date): Promise<number> {
+    const [row] = await this.db.query('SELECT COUNT(*) AS n FROM tests WHERE practice_for = ? AND created_at > ?', [bpId, since]);
+    return Number(row.n);
   }
 
   /** One BP's attempts at any exam, oldest first. */
@@ -88,6 +113,7 @@ export class TestsStore {
           bp_name: s.bpName,
           bp_key: bpKey,
           bp_id: s.bpId ?? null,
+          practice: s.practice ? 1 : 0,
           division: s.division,
           district: s.district,
           attempt_no: s.attemptNo,
@@ -127,7 +153,7 @@ export class TestsStore {
 
   /** Newest first, without the long texts. */
   async listSubmissions(f: { testId?: string; division?: string; status?: string; search?: string; limit?: number }) {
-    const where: string[] = [];
+    const where: string[] = ['practice = 0'];
     const params: unknown[] = [];
     if (f.testId) {
       where.push('test_id = ?');
@@ -253,7 +279,7 @@ export class TestsStore {
     const rows = await this.db.query(
       `SELECT a.id, a.submission_id, a.question_id, a.type, a.error, a.updated_at, s.test_title, s.bp_name, s.division, s.district
        FROM test_answers a JOIN test_submissions s ON s.id = a.submission_id
-       WHERE a.status = 'needs_review' AND a.override_marks IS NULL ORDER BY a.updated_at, a.id LIMIT 500`,
+       WHERE s.practice = 0 AND a.status = 'needs_review' AND a.override_marks IS NULL ORDER BY a.updated_at, a.id LIMIT 500`,
     );
     return rows.map((r) => ({
       id: r.id as string,
@@ -272,7 +298,7 @@ export class TestsStore {
   // ---------- dashboard ----------
   /** Finished attempts, oldest first, for the numbers on the dashboard. */
   doneSubmissions(f: { testId?: string; division?: string }) {
-    const where = ["status = 'done'"];
+    const where = ["status = 'done'", 'practice = 0'];
     const params: unknown[] = [];
     if (f.testId) {
       where.push('test_id = ?');
@@ -290,7 +316,7 @@ export class TestsStore {
   }
 
   statusCounts(f: { testId?: string; division?: string }) {
-    const where: string[] = [];
+    const where: string[] = ['practice = 0'];
     const params: unknown[] = [];
     if (f.testId) {
       where.push('test_id = ?');
@@ -305,7 +331,7 @@ export class TestsStore {
 
   skillsByDivision(f: { testId?: string; division?: string }) {
     // A question that checks one thing only fills that skill; AVG skips the empty ones
-    const where = ["a.type = 'video'", "a.status = 'done'", 'COALESCE(a.skill_accuracy, a.skill_vocabulary, a.skill_style, a.skill_presentation) IS NOT NULL'];
+    const where = ['s.practice = 0', "a.type = 'video'", "a.status = 'done'", 'COALESCE(a.skill_accuracy, a.skill_vocabulary, a.skill_style, a.skill_presentation) IS NOT NULL'];
     const params: unknown[] = [];
     if (f.testId) {
       where.push('s.test_id = ?');
@@ -325,7 +351,7 @@ export class TestsStore {
   }
 
   recentActivity(f: { testId?: string; division?: string }) {
-    const where: string[] = [];
+    const where: string[] = ['practice = 0'];
     const params: unknown[] = [];
     if (f.testId) {
       where.push('test_id = ?');
@@ -352,6 +378,7 @@ const toTest = (r: Row): Test => ({
   maxAttempts: r.max_attempts,
   courseId: r.course_id ?? undefined,
   lessonId: r.lesson_id ?? undefined,
+  practiceFor: r.practice_for ?? undefined,
   studyText: r.study_text ?? undefined,
   studyFile: r.study_file ? { file: basename(r.study_file), name: r.study_file_name ?? 'Script.pdf' } : undefined,
   showResults: r.show_results,
@@ -366,6 +393,7 @@ const toSubmission = (r: Row): TestSubmission => ({
   testTitle: r.test_title,
   bpName: r.bp_name,
   bpId: r.bp_id ?? undefined,
+  practice: !!r.practice,
   division: r.division,
   district: r.district,
   attemptNo: r.attempt_no,

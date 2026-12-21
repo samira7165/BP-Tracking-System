@@ -34,7 +34,7 @@
         <a href="#review" data-view="review">Review <span id="count-review" class="count"></span></a>
         <a href="#events" data-view="events">Events</a>
         <a href="#promoters" data-view="promoters">Promoters <span id="count-promoters" class="count"></span></a>
-        <a href="#settings" data-view="settings">Settings</a>
+        <a href="#settings" data-view="settings">AI settings</a>
       </nav>
       <div class="side-foot">
         <a href="/" target="_blank">Open recording page</a>
@@ -162,7 +162,7 @@
       </section>
 
       <section id="view-settings" class="view hidden">
-        <div class="view-head"><h1>Settings</h1></div>
+        <div class="view-head"><div><h1>AI settings</h1><p class="view-sub">API key, prompts and dress code</p></div></div>
 
         <form id="key-form" class="panel">
           <div class="panel-head">
@@ -185,6 +185,21 @@
           </div>
         </form>
 
+        <form id="exam-prompt-form" class="panel">
+          <div class="panel-head">
+            <h2>Exam prompt</h2>
+            <p id="exam-prompt-status" class="key-status"></p>
+          </div>
+          <p class="panel-text">Tell the AI reviewer how to mark written and video answers in exams and lesson tests. For example: be strict about prices, accept Banglish, or write the feedback in Bangla.</p>
+          <div class="field">
+            <label for="exam-prompt">Your instructions (optional)</label>
+            <textarea id="exam-prompt" rows="6" maxlength="4000"></textarea>
+            <p class="field-help">The question, the answer, the script and the marking rules are added automatically. New answers use this. To mark an old answer again, open the attempt and press Re-run the AI.</p>
+          </div>
+          <div id="exam-prompt-error" class="error hidden" role="alert"></div>
+          <div class="panel-foot"><button class="btn btn-ink" id="btn-save-exam-prompt" disabled>Save exam prompt</button></div>
+        </form>
+
         <form id="dress-form" class="panel">
           <div class="panel-head">
             <h2>Dress code</h2>
@@ -201,7 +216,7 @@
 
         <form id="prompt-form" class="panel">
           <div class="panel-head">
-            <h2>Report prompt</h2>
+            <h2>Recording report prompt</h2>
             <p id="prompt-status" class="key-status"></p>
           </div>
           <p class="panel-text">Tell the AI how to judge a recording and how to write the report. For example: be strict about prices, ignore greetings, or write the report in Bangla.</p>

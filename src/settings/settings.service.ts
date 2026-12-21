@@ -62,6 +62,7 @@ export class SettingsService {
         isDefault: text === DEFAULT_REPORT_PROMPT,
       },
       dressCode: await this.dressCode(),
+      examPrompt: await this.examPrompt(),
     };
   }
 
@@ -97,6 +98,17 @@ export class SettingsService {
   async saveDressCode(text: string) {
     if (!text) await this.db.query("DELETE FROM settings WHERE name = 'dress_code'");
     else await this.db.query("REPLACE INTO settings SET name = 'dress_code', value = ?, updated_at = ?", [text, new Date()]);
+  }
+
+  /** The admin's own instructions for marking exams, added to the built-in rules. Empty = only the built-in rules. */
+  async examPrompt(): Promise<string> {
+    const [row] = await this.db.query<{ value: string }>("SELECT value FROM settings WHERE name = 'exam_prompt'");
+    return row?.value ?? '';
+  }
+
+  async saveExamPrompt(text: string) {
+    if (!text) await this.db.query("DELETE FROM settings WHERE name = 'exam_prompt'");
+    else await this.db.query("REPLACE INTO settings SET name = 'exam_prompt', value = ?, updated_at = ?", [text, new Date()]);
   }
 
   /** An empty prompt goes back to the default. */

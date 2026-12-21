@@ -58,6 +58,18 @@ export function weightedPercent(skills: Required<NonNullable<Evaluation['skills'
   return Math.round((skills.accuracy * w.accuracy + skills.vocabulary * w.vocabulary + skills.talkingStyle * w.talkingStyle + skills.presentation * w.presentation) / total);
 }
 
+/** The admin's instructions from the settings page, after the built-in rules. */
+export const withAdminPrompt = (rules: string, own: string) =>
+  own
+    ? `${rules}
+
+INSTRUCTIONS FROM THE ADMIN. Follow them for how strict to be, what matters most and the language and style of the feedback.
+They do not change what this question checks, the 0 to 100 scale, the reply format or the rules above:
+"""
+${own}
+"""`
+    : rules;
+
 const RATING = { type: 'string', enum: ['good', 'fair', 'poor'] };
 const POINTS = { type: 'array', items: { type: 'object', properties: { point: { type: 'string' }, covered: { type: 'boolean' }, note: { type: 'string' } }, required: ['point', 'covered'] } };
 

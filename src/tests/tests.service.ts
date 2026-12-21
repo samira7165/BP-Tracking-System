@@ -78,6 +78,7 @@ export class TestsService {
       maxAttempts: int(body.maxAttempts, 0, 100, 'Attempts allowed', 0),
       courseId: typeof body.courseId === 'string' && body.courseId ? body.courseId : undefined,
       lessonId,
+      practiceFor: existing?.practiceFor,
       studyText,
       studyFile: existing?.studyFile, // only changed by the upload
       showResults: (['none', 'score', 'full'] as ShowResults[]).includes(body.showResults as ShowResults) ? (body.showResults as ShowResults) : 'full',
@@ -161,15 +162,15 @@ export class TestsService {
   }
 
   /** One exam before it is started, with the script to read. */
-  async forStart(id: string) {
-    const test = await this.openTest(id);
-    return { ...summary(test), script: studyFor(test) };
+  async forStart(id: string, bp?: Bp) {
+    const test = await this.openTest(id, bp);
+    return { ...summary(test), script: studyFor(test), practice: !!test.practiceFor };
   }
 
-  /** Open to brand promoters: turned on and, for a lesson's test, still part of a shown course. */
-  private async openTest(id: string): Promise<Test> {
+  /** Open to brand promoters: turned on and, for a lesson's test, still part of a shown course. Practice: only for its owner. */
+  private async openTest(id: string, bp?: Bp): Promise<Test> {
     const test = await this.store.getTest(id);
-    let open = !!test?.active;
+    let open = test?.practiceFor ? test.practiceFor === bp?.id : !!test?.active;
     if (test?.active && test.lessonId) {
       const course = (await this.store.courseOutlines()).get(test.courseId ?? '');
       open = !!course?.active && course.lessons.some((l) => l.id === test.lessonId);
@@ -180,7 +181,7 @@ export class TestsService {
 
   /** Starts an attempt, or goes on with the one that was not sent yet. Without an account (admin preview) the name comes from the body. */
   async start(testId: string, body: Record<string, unknown>, bp?: Bp) {
-    const test = await this.openTest(testId);
+    const test = await this.openTest(testId, bp);
     const from = bp ? { bpName: bp.name, division: bp.division, district: bp.district } : body;
     const bpName = str(from.bpName, 80, 'Your name', true).replace(/\s+/g, ' ');
     const division = str(from.division, 40, 'Division', true);
@@ -200,6 +201,7 @@ export class TestsService {
       testTitle: test.title,
       bpName,
       bpId: bp?.id,
+      practice: !!test.practiceFor,
       division,
       district,
       attemptNo: (attempts.at(-1)?.attemptNo ?? 0) + 1,
@@ -312,16 +314,19 @@ export class TestsService {
       submittedAt: sub.submittedAt,
       courseId: test?.lessonId ? test.courseId : undefined,
       lessonId: test?.lessonId,
+      practice: sub.practice || undefined,
     };
     const questions = sub.questions.map((q) => {
       const a = byQuestion.get(q.id);
       return { id: q.id, type: q.type, prompt: q.prompt, marks: q.marks, videoCheck: q.videoCheck, options: q.type === 'mcq' ? q.options : undefined, choice: a?.choice, text: a?.text, hasVideo: !!a?.video };
     });
-    if (sub.status === 'in_progress') return { ...base, questions, script: test && studyFor(test) };
+    if (sub.status === 'in_progress') return { ...base, questions: questions.map((q, i) => ({ ...q, script: sub.questions[i].showScript ? sub.questions[i].referenceScript : undefined })), script: test && studyFor(test) };
     if (sub.status === 'grading') {
       const waiting = answers.map((a) => this.grading.position(a.id)?.ahead).filter((n): n is number => n !== undefined && n !== null);
       return { ...base, questions, queue: waiting.length ? Math.min(...waiting) : undefined };
     }
+    // No trainer looks at practice: the BP can let the AI try again
+    if (sub.status === 'needs_review' && sub.practice) return { ...base, questions, unmarked: answers.filter((a) => a.status === 'needs_review').length };
     if (sub.status === 'needs_review' || show === 'none') return { ...base, status: sub.status === 'done' ? 'received' : sub.status, questions };
     const result = { percent: sub.percent, passed: sub.passed, totalMarks: sub.totalMarks, maxMarks: sub.maxMarks };
     if (show === 'score') return { ...base, questions, result };
@@ -331,19 +336,33 @@ export class TestsService {
       questions: questions.map((q) => {
         const a = byQuestion.get(q.id);
         const e = a?.evaluation;
-        const manual = sub.questions.find((x) => x.id === q.id)?.review === 'manual';
+        const full = sub.questions.find((x) => x.id === q.id);
+        const manual = full?.review === 'manual';
         return {
           ...q,
           awarded: a ? (a.override?.marks ?? a.marks ?? 0) : 0,
           correct: q.type === 'mcq' ? a?.choice !== undefined && a.marks === a.maxMarks : undefined,
           // A trainer who marks by hand writes to the BP; the reason for changing AI marks stays with the admin
-          feedback: manual && a?.override ? a.override.reason || undefined : e?.studentFeedback,
+          feedback: manual && a?.override ? a.override.reason || undefined : (e?.studentFeedback ?? (sub.practice ? a?.error : undefined)),
+          // Practice also shows what a good answer is
+          ideal: sub.practice ? (q.type === 'mcq' ? full?.options?.[full.correct ?? 0] : full?.modelAnswer || full?.referenceScript) || undefined : undefined,
           skills: e?.skills,
           keyPoints: e?.keyPoints?.map(({ point, covered }) => ({ point, covered })),
           metrics: e?.metrics && { wordsPerMinute: e.metrics.wordsPerMinute, fillerCount: e.metrics.fillerCount, longPauses: e.metrics.longPauses },
         };
       }),
     };
+  }
+
+  /** Practice only: sends the answers the AI could not mark to it once more. */
+  async retryPractice(id: string) {
+    const sub = await this.store.getSubmission(id);
+    if (!sub?.practice) throw new NotFoundException('This practice exam does not exist (any more).');
+    const waiting = (await this.store.answersOf(id)).filter((a) => a.status === 'needs_review');
+    for (const a of waiting) await this.store.updateAnswer(a.id, { status: 'queued', queuedAt: new Date(), jobAttempts: 0, error: undefined });
+    await this.store.recomputeTotals(id);
+    for (const a of waiting) this.grading.queue(a.id);
+    return this.forLearner(id);
   }
 
   // ---------- admin: attempts and review ----------
@@ -478,6 +497,7 @@ export function validateQuestions(v: unknown, hasScript = false): TestQuestion[]
       if (type === 'written') q.modelAnswer = str(raw.modelAnswer, MAX_TEXT, `${n}: model answer`);
       else {
         q.referenceScript = str(raw.referenceScript, MAX_TEXT, `${n}: reference script`);
+        if (raw.showScript === true && q.referenceScript) q.showScript = true;
         q.keywords = list(raw.keywords, `${n}: keywords`);
         q.bannedWords = list(raw.bannedWords, `${n}: banned words`);
       }

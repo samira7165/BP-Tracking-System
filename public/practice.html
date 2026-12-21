@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Practice · Script Checker</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body class="page-learn">
+  <header class="topbar learn-top">
+    <a class="wordmark home-link" href="/events">Script <mark>Checker</mark></a>
+    <nav class="top-nav" aria-label="Main">
+      <a href="/events">Events</a>
+      <a href="/learn">Learn</a>
+      <a href="/practice" aria-current="page">Practice</a>
+      <a href="/exams">Exams</a>
+      <a href="/">Record</a>
+    </nav>
+  </header>
+
+  <main class="learn">
+    <h1 class="learn-h1">Practice</h1>
+    <p class="learn-sub">Say what you want to practise. The AI makes the questions, checks your answers and shows you how to do better. Practice does not count as an exam.</p>
+
+    <form id="practice-form" class="panel-card pr-form" novalidate>
+      <div class="field">
+        <label for="pr-topic">What do you want to practise?</label>
+        <textarea id="pr-topic" rows="3" maxlength="500" placeholder="For example: explaining the cashback offer to a shopkeeper who is not sure"></textarea>
+      </div>
+      <fieldset class="pr-counts">
+        <legend>Questions</legend>
+        <div class="field"><label for="pr-mcq">Multiple choice</label><select id="pr-mcq"></select></div>
+        <div class="field"><label for="pr-written">Written</label><select id="pr-written"></select></div>
+        <div class="field"><label for="pr-video">Video</label><select id="pr-video"></select></div>
+        <div class="field"><label for="pr-language">Language</label><select id="pr-language">
+          <option value="auto">Automatic</option><option value="en">English</option><option value="bn">Bangla</option></select></div>
+      </fieldset>
+      <p id="pr-error" class="error hidden" role="alert"></p>
+      <div class="pr-foot"><button class="btn btn-mark" id="pr-start">Make my practice exam</button><span id="pr-status" class="muted" role="status"></span></div>
+    </form>
+
+    <section id="pr-history" class="hidden">
+      <h2 class="ev-group">My practice</h2>
+      <ul id="pr-list" class="ev-list"></ul>
+    </section>
+    <p id="load-error" class="error hidden" role="alert"></p>
+  </main>
+
+  <script src="/report.js"></script>
+  <script src="/bp.js"></script>
+  <script src="/practice.js"></script>
+</body>
+</html>

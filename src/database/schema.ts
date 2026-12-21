@@ -23,6 +23,9 @@ export const ADDED_COLUMNS: [string, string, string][] = [
   ['tests', 'study_file', "VARCHAR(255) NULL COMMENT 'The same as a PDF, in uploads/study' AFTER study_text"],
   ['tests', 'study_file_name', "VARCHAR(255) NULL COMMENT 'Its original name' AFTER study_file"],
   ['test_submissions', 'bp_id', "CHAR(36) NULL COMMENT 'Account of the brand promoter' AFTER bp_name"],
+  // Practice exams the AI made for one brand promoter; left out of exam lists, the dashboard and the Review page
+  ['tests', 'practice_for', "CHAR(36) NULL COMMENT 'Practice: account it was made for' AFTER lesson_id"],
+  ['test_submissions', 'practice', "TINYINT(1) NOT NULL DEFAULT 0 COMMENT '1 = attempt at a practice exam' AFTER bp_id"],
 ];
 
 export const TABLES = [

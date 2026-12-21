@@ -22,6 +22,7 @@ import {
   vocabularyCodeScore,
   vocabularyMetrics,
   weightedPercent,
+  withAdminPrompt,
 } from './rubric';
 import { Evaluation, Rating, TestAnswer, TestQuestion } from './test.types';
 import { TestsStore } from './tests.store';
@@ -116,6 +117,11 @@ export class GradingService implements OnApplicationBootstrap, OnModuleDestroy {
         e instanceof RetakeError || e instanceof BadAnswerError
           ? e.message
           : friendlyGeminiError(e);
+      if (sub.practice && e instanceof RetakeError) {
+        // Nothing to mark (no sound, for example): the BP sees why, no trainer is needed
+        await this.store.updateAnswer(id, { status: 'done', marks: 0, error: message });
+        return false;
+      }
       this.logger.error(`Answer ${id} needs review: ${message}`);
       await this.store.updateAnswer(id, { status: 'needs_review', error: message });
       return false;
@@ -133,8 +139,9 @@ export class GradingService implements OnApplicationBootstrap, OnModuleDestroy {
 
   /** Asks once more when the reply is not the JSON asked for. */
   private async ask<T>(gemini: GeminiClient, system: string, input: unknown[], schema: object, check: (raw: any) => T): Promise<T> {
+    const rules = withAdminPrompt(system, await this.settings.examPrompt());
     for (let attempt = 1; ; attempt++) {
-      const reply = await gemini.generate({ model: this.model, system_instruction: system, input, response_format: { type: 'text', mime_type: 'application/json', schema } }, TIMEOUT_MS);
+      const reply = await gemini.generate({ model: this.model, system_instruction: rules, input, response_format: { type: 'text', mime_type: 'application/json', schema } }, TIMEOUT_MS);
       try {
         return check(JSON.parse(reply));
       } catch {

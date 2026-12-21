@@ -27,6 +27,13 @@ class PromptDto {
   prompt!: string;
 }
 
+class ExamPromptDto {
+  @Trim()
+  @IsString()
+  @MaxLength(4000, { message: 'The instructions can be at most 4000 characters.' })
+  prompt!: string;
+}
+
 @Controller('admin/settings')
 @UseGuards(AdminGuard)
 export class SettingsController {
@@ -52,6 +59,12 @@ export class SettingsController {
   @Put('dress-code')
   async saveDressCode(@Body() dto: DressCodeDto) {
     await this.settings.saveDressCode(dto.dressCode);
+    return this.settings.toPublic();
+  }
+
+  @Put('exam-prompt')
+  async saveExamPrompt(@Body() dto: ExamPromptDto) {
+    await this.settings.saveExamPrompt(dto.prompt);
     return this.settings.toPublic();
   }
 

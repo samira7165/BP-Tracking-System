@@ -210,6 +210,7 @@ async function openTest(id) {
     }
   }
   tLesson = null;
+  tReviewerDefault = 'ai';
   if (editingTest.lessonId) {
     const course = editingTest.courseId && (await api(`${T_API}/courses/${encodeURIComponent(editingTest.courseId)}`).catch(() => null));
     tLesson = { course: course?.title, title: course?.lessons.find((l) => l.id === editingTest.lessonId)?.title };
@@ -249,9 +250,10 @@ function readTestEditor() {
       if (q.type === 'written') q.modelAnswer = v('model');
       else {
         q.videoCheck = v('check') || undefined;
-        // Posture and voice questions have no script fields; what was typed before is kept
-        if ($(`tq-${i}-script`)) {
-          q.referenceScript = v('script');
+        q.referenceScript = v('script');
+        q.showScript = !!$(`tq-${i}-show`)?.checked;
+        // Posture and voice questions have no word lists; what was typed before is kept
+        if ($(`tq-${i}-keywords`)) {
           q.keywords = v('keywords').split(',').map((x) => x.trim()).filter(Boolean);
           q.bannedWords = v('banned').split(',').map((x) => x.trim()).filter(Boolean);
         }
@@ -270,9 +272,49 @@ function changeTest(fn) {
 
 window.tAddQuestion = (type) =>
   changeTest((qs) => {
-    qs.push(type === 'mcq' ? { id: tId(), type, prompt: '', marks: 1, options: ['', ''], correct: 0 } : { id: tId(), type, prompt: '', marks: 10, review: 'ai', keyPoints: [], ...(type === 'video' ? { videoCheck: 'posture', referenceScript: '', keywords: [], bannedWords: [] } : { modelAnswer: '' }) });
+    qs.push(type === 'mcq' ? { id: tId(), type, prompt: '', marks: 1, options: ['', ''], correct: 0 } : { id: tId(), type, prompt: '', marks: 10, review: tReviewer() === 'manual' ? 'manual' : 'ai', keyPoints: [], ...(type === 'video' ? { videoCheck: 'script', referenceScript: '', showScript: true, keywords: [], bannedWords: [] } : { modelAnswer: '' }) });
     setTimeout(() => $(`tq-${qs.length - 1}-prompt`)?.focus(), 0);
   });
+/** Who marks the exam: 'ai', 'manual', or 'mixed' when the questions differ. */
+let tReviewerDefault = 'ai';
+function tReviewer() {
+  const all = new Set(editingTest.questions.filter((q) => q.type !== 'mcq').map((q) => q.review || 'ai'));
+  return all.size > 1 ? 'mixed' : all.size ? [...all][0] : tReviewerDefault;
+}
+window.tSetReviewer = (value) => {
+  tReviewerDefault = value;
+  changeTest((qs) => qs.forEach((q) => q.type !== 'mcq' && (q.review = value)));
+};
+
+/** Puts the text of a file in the script box of one video question. */
+window.tReadScript = async (input, i) => {
+  const file = input.files[0];
+  input.value = '';
+  if (!file) return;
+  if (file.size > 15 * 1024 * 1024) return toast('The file is too big. The limit is 15 MB.', true);
+  if ($(`tq-${i}-script`).value.trim() && !(await confirmAction('Replace the script?', 'The text in the box is replaced with the text of this file.', 'Replace'))) return;
+  const id = editingTest.questions[i].id;
+  const status = $(`tq-${i}-script-status`);
+  status.textContent = 'Reading the file…';
+  const form = new FormData();
+  form.append('file', file);
+  try {
+    const res = await fetch(`${T_API}/tests/read-script`, { method: 'POST', body: form });
+    const data = await res.json().catch(() => null);
+    if (res.status === 401) showLogin();
+    if (!res.ok) throw new Error(res.status === 413 ? 'The file is too big. The limit is 15 MB.' : errorText(data, res.statusText));
+    // Questions can be moved or removed while the file is read
+    const at = editingTest.questions.findIndex((q) => q.id === id);
+    if (at < 0 || !$(`tq-${at}-script`)) return;
+    $(`tq-${at}-script`).value = data.text;
+    $(`tq-${at}-script-status`).textContent = data.byAi ? 'The AI read this from the PDF. Check it before you save.' : 'Script added. Check it, then save.';
+    setTestDirty();
+  } catch (e) {
+    status.textContent = '';
+    toast(e.message, true);
+  }
+};
+
 /** Another kind of video question or reviewer: draw the fields that go with it. */
 window.tRedraw = () => changeTest(() => undefined);
 window.tMoveQuestion = (i, d) => changeTest((qs) => qs.splice(i + d, 0, qs.splice(i, 1)[0]));
@@ -308,11 +350,18 @@ function questionEditor(q, i, count) {
   } else {
     const check = q.videoCheck || '';
     const head = `<div class="tx-row">${choice('check', 'What is checked', Object.entries(T_CHECKS).map(([v, c]) => [v, c.label]), check)}${review}</div><p class="field-help">${T_CHECKS[check].help}</p>${manualHelp}`;
-    if (check === 'posture' || check === 'voice') {
-      extra = head + ta('points', `What to look for (optional)`, (q.keyPoints || []).join('\n'), 3, 'One per line. The reviewer checks each one.', check === 'posture' ? 'Stands straight\nSmiles at the customer' : 'Sounds confident\nGreets warmly');
+    const picture = check === 'posture' || check === 'voice';
+    const script = `<div class="field q-script">
+      <div class="label-row"><label for="${id('script')}">Script</label><label class="file-btn btn">${icon('plus')}Upload a file<input type="file" accept=".pdf,.docx,.txt,.md" onchange="tReadScript(this, ${i})" /></label></div>
+      <textarea id="${id('script')}" rows="6" maxlength="20000" placeholder="Write the script here, or upload a PDF, Word or text file">${esc(q.referenceScript || '')}</textarea>
+      <p class="field-help" id="${id('script-status')}" role="status"></p>
+      <label class="check"><input type="checkbox" id="${id('show')}" ${q.showScript ? 'checked' : ''} /> Brand promoters can read this script while they answer</label>
+      <p class="field-help">${picture ? `Optional. This question is marked on ${check} only, so the script does not change the marks.` : `${manual ? 'The reviewer' : 'The AI'} compares what is said with this script.${check === 'script' ? ' Leave it empty to use the reference script above.' : ''}`}</p></div>`;
+    if (picture) {
+      extra = head + script + ta('points', `What to look for (optional)`, (q.keyPoints || []).join('\n'), 3, 'One per line. The reviewer checks each one.', check === 'posture' ? 'Stands straight\nSmiles at the customer' : 'Sounds confident\nGreets warmly');
     } else extra =
       head +
-      ta('script', 'Ideal answer (never shown to brand promoters)', q.referenceScript, 6, check === 'script' ? 'Leave it empty to compare with the reference script above.' : 'The AI checks accuracy against this, not against the question.') +
+      script +
       ta('points', 'Key points that must be said', (q.keyPoints || []).join('\n'), 3, 'One per line.') +
       `<div class="tx-row"><div class="field"><label for="${id('keywords')}">Brand words to use</label><input id="${id('keywords')}" value="${esc((q.keywords || []).join(', '))}" placeholder="Comma separated" /></div>
        <div class="field"><label for="${id('banned')}">Words that must not be said</label><input id="${id('banned')}" value="${esc((q.bannedWords || []).join(', '))}" placeholder="Comma separated" /></div></div>`;
@@ -353,6 +402,9 @@ function renderTestEditor() {
       ${studyPanelHtml(t)}
       <section class="panel">
         <div class="panel-head"><h2>Questions</h2></div>
+        <div class="field tx-reviewer"><label for="te-reviewer">Who marks this exam</label><select id="te-reviewer" onchange="tSetReviewer(this.value)">
+          ${[['ai', 'AI reviewer'], ['manual', 'Manual reviewer (a trainer)'], ...(tReviewer() === 'mixed' ? [['mixed', 'Mixed: chosen per question']] : [])].map(([v, l]) => `<option value="${v}" ${v === tReviewer() ? 'selected' : ''} ${v === 'mixed' ? 'disabled' : ''}>${l}</option>`).join('')}</select>
+          <p class="field-help">Sets every written and video question. You can still change one question below. Multiple choice is always marked by itself.</p></div>
         ${t.questions.length ? `<ol class="edit-list">${t.questions.map((q, i) => questionEditor(q, i, t.questions.length)).join('')}</ol>` : '<p class="empty slim">No questions yet.</p>'}
         <div class="tx-add"><span>Add a question:</span>
           <button type="button" class="btn" onclick="tAddQuestion('mcq')">${icon('plus')}Multiple choice (MCQ)</button>
@@ -474,7 +526,8 @@ window.tGenerate = async () => {
     }
     readTestEditor();
     const first = editingTest.questions.length;
-    editingTest.questions.push(...data.questions.map((q) => ({ ...q, id: tId(), aiDraft: true })));
+    const reviewer = tReviewer();
+    editingTest.questions.push(...data.questions.map((q) => ({ ...q, id: tId(), aiDraft: true, ...(q.type !== 'mcq' && reviewer === 'manual' ? { review: 'manual' } : {}) })));
     renderTestEditor();
     setTestDirty();
     const made = data.questions.length;
@@ -569,7 +622,7 @@ function submissionHtml(s) {
           s.status === 'grading' ? 'The AI is marking the answers. This page updates by itself.' : s.status === 'needs_review' ? '<b>Needs review.</b> A trainer has to set the marks of the answers below.' : 'The brand promoter has not sent this exam yet.'
         } ${s.status !== 'in_progress' ? `<span class="muted">${s.totalMarks} of ${s.maxMarks} marks so far.</span>` : ''}</p>`;
   return `<div class="rp-head"><div><h2>${esc(s.bpName)}</h2><p class="rp-by">${esc(s.testTitle)} · attempt ${s.attemptNo} · ${esc(s.district)}, ${esc(s.division)} · ${s.submittedAt ? `sent ${fmtDate(s.submittedAt)}` : `started ${fmtDate(s.createdAt)}`}</p></div>
-      <div class="rp-actions"><button class="btn btn-danger" onclick="deleteSubmission('${esc(s.id)}')">Delete attempt</button></div></div>
+      <div class="rp-actions">${s.status === 'done' ? '<button class="btn" onclick="window.print()">Print or save as PDF</button>' : ''}<button class="btn btn-danger" onclick="deleteSubmission('${esc(s.id)}')">Delete attempt</button></div></div>
     ${result}
     <ol class="ans-list">${s.answers.map((x, i) => answerHtml(x.question, x.answer, i)).join('')}</ol>`;
 }

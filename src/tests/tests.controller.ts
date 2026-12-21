@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Post, Put, Query, Res, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, HttpCode, Param, ParseIntPipe, Post, Put, Query, Res, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { randomUUID } from 'crypto';
 import { Response } from 'express';
@@ -10,6 +10,7 @@ import { Bp } from '../bps/bp.types';
 import { BpGuard, CurrentBp } from '../bps/bp.guard';
 import { ANSWER_DIR, ensureDirs } from '../common/paths';
 import { DashboardService } from './dashboard.service';
+import { PracticeService } from './practice.service';
 import { QuestionGeneratorService } from './question-generator.service';
 import { DIVISIONS } from './regions';
 import { OwnSubmissionGuard } from './own-submission.guard';
@@ -70,8 +71,8 @@ export class TestsController {
   }
 
   @Get(':id')
-  get(@Param('id') id: string) {
-    return this.tests.forStart(id);
+  get(@Param('id') id: string, @CurrentBp() bp: Bp | undefined) {
+    return this.tests.forStart(id, bp);
   }
 
   /** The reference script as a PDF, to read. */
@@ -84,6 +85,35 @@ export class TestsController {
   start(@Param('id') id: string, @Body() body: Record<string, unknown>, @CurrentBp() bp: Bp | undefined) {
     return this.tests.start(id, body ?? {}, bp);
   }
+}
+
+/** Exams the AI makes about what a brand promoter wants to practise. Answered through /api/test-submissions. */
+@Controller('practice')
+@UseGuards(BpGuard)
+export class PracticeController {
+  constructor(private readonly practice: PracticeService) {}
+
+  @Get()
+  list(@CurrentBp() bp: Bp | undefined) {
+    return this.practice.list(own(bp));
+  }
+
+  @Post()
+  create(@Body() body: Record<string, unknown>, @CurrentBp() bp: Bp | undefined) {
+    return this.practice.create(own(bp), body ?? {});
+  }
+
+  @Delete(':id')
+  @HttpCode(204)
+  async remove(@Param('id') id: string, @CurrentBp() bp: Bp | undefined) {
+    await this.practice.remove(own(bp), id);
+  }
+}
+
+/** Practice belongs to an account, so an admin looking at the page cannot make one. */
+function own(bp: Bp | undefined): Bp {
+  if (!bp) throw new ForbiddenException('Sign in as a brand promoter to practise.');
+  return bp;
 }
 
 @Controller('test-submissions')
@@ -110,6 +140,12 @@ export class TestSubmissionsController {
       throw new BadRequestException(`The video is too big. The limit is ${maxBytes() / 1024 / 1024} MB.`);
     }
     return this.tests.saveVideo(id, questionId, file);
+  }
+
+  /** Practice only: lets the AI try again when it could not mark an answer. */
+  @Post(':id/retry')
+  retry(@Param('id') id: string) {
+    return this.tests.retryPractice(id);
   }
 
   @Post(':id/submit')
@@ -149,6 +185,15 @@ export class AdminTestsController {
   generate(@UploadedFile() file: Express.Multer.File, @Body() body: Record<string, unknown>) {
     if (!file) throw new BadRequestException('Choose a PDF, Word (.docx) or text file first.');
     return this.generator.generate(file, QuestionGeneratorService.options(body ?? {}));
+  }
+
+  /** Text of an uploaded script, for the script box of a video question. Nothing is stored. */
+  @Post('tests/read-script')
+  @HttpCode(200)
+  @UseInterceptors(sourceUpload)
+  readScript(@UploadedFile() file: Express.Multer.File) {
+    if (!file) throw new BadRequestException('Choose a PDF, Word (.docx) or text file first.');
+    return this.generator.scriptText(file);
   }
 
   @Get('tests/:id')

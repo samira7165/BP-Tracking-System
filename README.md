@@ -63,8 +63,17 @@ sign-in. A signed-in admin can open those pages too, as a preview.
 
 In a course, every saved lesson has a **Test** row. A test has any mix of multiple-choice (MCQ), written (CQ) and video
 questions. A video question checks one thing: posture, voice or script. Each written or video question is marked by the
-AI or by a person (**Review** in the dashboard). A reference script, typed or as a PDF or Word file, can be added for
+AI or by a person (**Review** in the dashboard); one choice sets the whole exam. Every video question has its own script,
+written or uploaded, which brand promoters can read if you allow it. **AI settings** holds the Gemini API key and your own
+instructions for the marking. A reference script, typed or as a PDF or Word file, can be added for
 the brand promoter to read before the test.
+
+## Practice
+
+At **/practice** a brand promoter types what they want to practise and how many questions of each kind. The AI writes the
+questions from the shown courses and scripts, marks the answers and shows a good answer for each. Only the brand promoter
+sees their practice; it is not part of the exams, the dashboard or the Review page. `PRACTICE_DAILY_LIMIT` (default 10)
+limits how many each person can make in 24 hours.
 
 ## Events
 

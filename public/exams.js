@@ -70,6 +70,7 @@ window.addEventListener('hashchange', () => me && route());
 
 async function showList() {
   show('list');
+  setNav(false);
   tests = await call(`${API}/tests`);
   const el = $('test-list');
   if (!tests.length) {
@@ -95,10 +96,24 @@ function studyHtml(script) {
   return `${script.text ? `<div class="study-text">${esc(script.text)}</div>` : ''}${script.fileUrl ? `<p><a class="btn" href="${esc(script.fileUrl)}" target="_blank" rel="noopener">${icon('file')}Open ${esc(script.fileName)}</a></p>` : ''}`;
 }
 
-/** Lesson tests go back to their lesson, exams to the list. */
+/** Lesson tests go back to their lesson, practice to its page, exams to the list. */
 function setBack(which, x) {
+  setNav(x.practice);
+  if (x.practice) {
+    $(`${which}-back`).href = '/practice';
+    $(`${which}-back-text`).textContent = 'Practice';
+    return;
+  }
   $(`${which}-back`).href = x.lessonId ? `/learn#${x.courseId}/${x.lessonId}` : '#';
   $(`${which}-back-text`).textContent = x.lessonId ? 'Back to the lesson' : 'All exams';
+}
+
+/** Practice uses this page too; the menu then shows Practice. */
+function setNav(practice) {
+  for (const a of document.querySelectorAll('.top-nav a')) {
+    if (a.getAttribute('href') === (practice ? '/practice' : '/exams')) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
+  }
 }
 
 async function openStart(testId) {
@@ -116,7 +131,7 @@ async function openStart(testId) {
   setBack('start', t);
   $('start-script').classList.toggle('hidden', !t.script);
   $('start-script').innerHTML = t.script ? `<h2>Read this first</h2>${studyHtml(t.script)}` : '';
-  $('btn-start').textContent = t.lessonId ? 'Start the test' : 'Start the exam';
+  $('btn-start').textContent = t.practice ? 'Start practice' : t.lessonId ? 'Start the test' : 'Start the exam';
   $('start-title').textContent = t.title;
   $('start-desc').textContent = t.description;
   const facts = [
@@ -170,6 +185,7 @@ async function openAttempt(id) {
 
 function renderTake() {
   show('take');
+  setNav(sub.practice);
   $('take-who').textContent = `${sub.bpName} · ${sub.district}, ${sub.division} · attempt ${sub.attemptNo}${sub.maxAttempts ? ` of ${sub.maxAttempts}` : ''}`;
   $('take-title').textContent = sub.testTitle;
   $('take-script').classList.toggle('hidden', !sub.script);
@@ -192,7 +208,8 @@ function questionHtml(q, i) {
   } else {
     body = `<div class="tx-video-row"><button class="btn ${q.hasVideo ? '' : 'btn-ink'}" onclick="openRecorder('${esc(q.id)}')">${q.hasVideo ? 'Record again' : 'Record answer'}</button></div>`;
   }
-  return `<li class="tx-q panel-card" id="q-${esc(q.id)}">${head}${body}<p class="tx-saved" id="s-${esc(q.id)}" aria-live="polite">${savedLabel(q)}</p></li>`;
+  const script = q.script ? `<details class="q-read" open><summary>Script</summary><div class="study-text">${esc(q.script)}</div></details>` : '';
+  return `<li class="tx-q panel-card" id="q-${esc(q.id)}">${head}${script}${body}<p class="tx-saved" id="s-${esc(q.id)}" aria-live="polite">${savedLabel(q)}</p></li>`;
 }
 
 const answered = (q) => (q.type === 'mcq' ? q.choice !== undefined && q.choice !== null : q.type === 'written' ? !!q.text?.trim() : q.hasVideo);
@@ -275,6 +292,11 @@ function renderResult() {
     pollId = setTimeout(() => openAttempt(sub.id).catch(() => (pollId = setTimeout(renderResult, 5000))), 4000);
     return;
   }
+  if (sub.status === 'needs_review' && sub.practice) {
+    el.innerHTML = `${head}<div class="tx-wait"><div><b>The AI could not mark ${sub.unmarked === 1 ? 'one answer' : `${sub.unmarked} answers`}.</b><p class="muted">Your answers are saved. Let the AI try again.</p></div></div>
+      <p id="retry-error" class="error hidden" role="alert"></p><div class="lesson-foot"><a class="btn" href="/practice">Back to practice</a><button class="btn btn-ink" onclick="retryPractice(this)">Try again</button></div>`;
+    return;
+  }
   if (sub.status === 'needs_review') {
     el.innerHTML = `${head}<div class="tx-wait"><div><b>Your answers were sent.</b><p class="muted">A trainer is checking your answers. Your result will be ready after that; come back to this page later.</p></div></div>`;
     pollId = setTimeout(() => openAttempt(sub.id).catch(() => undefined), 30000);
@@ -289,13 +311,25 @@ function renderResult() {
   el.innerHTML = `${head}
     <div class="result-head ${r.passed ? 'pass' : 'fail'}">
       <p class="result-score"><b>${pct}%</b>${r.totalMarks} of ${r.maxMarks} marks</p>
-      <p class="result-verdict">${r.passed ? 'Well done, you passed!' : `Not passed yet. You need ${sub.passMark}% to pass.`}</p>
+      <p class="result-verdict">${sub.practice ? (r.passed ? 'Well done!' : 'Good practice. Read the tips, then try again.') : r.passed ? 'Well done, you passed!' : `Not passed yet. You need ${sub.passMark}% to pass.`}</p>
     </div>
     ${sub.questions.some((q) => q.awarded !== undefined) ? `<ol class="tx-feedback">${sub.questions.map(feedbackHtml).join('')}</ol>` : ''}
     ${againLink(r.passed)}`;
 }
 
+window.retryPractice = async (button) => {
+  button.disabled = true;
+  try {
+    sub = await call(`${API}/test-submissions/${sub.id}/retry`, { method: 'POST' });
+    renderResult();
+  } catch (e) {
+    showError('retry-error', e.message);
+    button.disabled = false;
+  }
+};
+
 function againLink(passed) {
+  if (sub.practice) return `<div class="lesson-foot"><a class="btn" href="#${esc(sub.testId)}">Same questions again</a><a class="btn btn-ink" href="/practice">Practise something else</a></div>`;
   const more = !sub.maxAttempts || sub.attemptNo < sub.maxAttempts;
   if (!more) return '<p class="rp-next">You have used all your attempts for this exam.</p>';
   return `<div class="lesson-foot"><a class="btn" href="${sub.lessonId ? `/learn#${esc(sub.courseId)}/${esc(sub.lessonId)}` : '#'}">${sub.lessonId ? 'Back to the lesson' : 'All exams'}</a><a class="btn ${passed ? '' : 'btn-ink'}" href="#${esc(sub.testId)}">${passed ? 'Take it again' : 'Try again'}</a></div>`;
@@ -316,6 +350,7 @@ function feedbackHtml(q, i) {
     <div class="tx-fb-head"><p class="answer-q">${i + 1}. ${esc(q.prompt)}</p><span class="mark">${Math.round(q.awarded * 100) / 100}/${q.marks}</span></div>
     ${q.type === 'mcq' ? `<p class="answer-a">${q.choice === undefined || q.choice === null ? 'Not answered' : `Your answer: ${esc(q.options[q.choice])} ${q.correct ? '✓' : '✗'}`}</p>` : ''}
     ${q.feedback ? `<p class="tx-fb-text">${esc(q.feedback)}</p>` : ''}${skills}${numbers}${points}
+    ${q.ideal && !(q.type === 'mcq' && q.correct) ? (q.type === 'mcq' ? `<p class="answer-a">Right answer: ${esc(q.ideal)}</p>` : `<details class="q-read"><summary>See a good answer</summary><div class="study-text">${esc(q.ideal)}</div></details>`) : ''}
   </li>`;
 }
 

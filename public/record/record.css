@@ -240,8 +240,8 @@
 @media (max-width: 640px) {
   .rx-header { padding: 10px 16px; gap: 6px 12px; }
   .rx-logo { font-size: 1.1rem; }
-  .rx-nav { order: 3; width: 100%; }
-  .rx-nav a { padding: 0 14px; }
+  .rx-nav { order: 3; width: 100%; gap: 0; justify-content: space-between; }
+  .rx-nav a { padding: 0 9px; }
   .rx { padding: 4px 16px 0; }
   .rx-h1 { font-size: 1.6rem; }
   .rx-title { margin-bottom: 14px; }

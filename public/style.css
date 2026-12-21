@@ -457,6 +457,13 @@ tbody tr:hover td { background: #fffaea; }
   ins { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 #dress-code { min-height: 90px; }
+.panel textarea#exam-prompt { min-height: 130px; }
+.tx-reviewer { max-width: 420px; }
+.q-script .label-row { align-items: center; margin-bottom: 6px; }
+.q-script .check { margin-top: 10px; }
+.q-read { margin: 4px 0 14px; }
+.q-read summary { cursor: pointer; font-weight: 600; margin-bottom: 8px; }
+@media print { .ov, .ans-media video, .setup, #toast, .toast { display: none !important; } .ans { break-inside: avoid; } }
 
 /* ---------- top navigation (recording and learning pages) ---------- */
 .top-nav { display: flex; gap: 4px; align-self: center; margin-right: auto; margin-left: 8px; }
@@ -802,6 +809,16 @@ details.study .study-text { margin-top: 12px; }
 .ans-guide ul { padding-left: 20px; white-space: normal; }
 .ans-guide h4 + ul, .ans-guide h4 + p { margin-bottom: 8px; }
 
+/* ---------- practice ---------- */
+.pr-form { margin-top: 20px; max-width: 760px; display: grid; gap: 16px; }
+.pr-form textarea { min-height: 96px; resize: vertical; line-height: 1.6; }
+.pr-counts { border: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 16px; }
+.pr-counts legend { padding: 0; font-weight: 600; margin-bottom: 8px; }
+.pr-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.pr-foot .tx-spinner { display: inline-block; vertical-align: -5px; }
+.pr-item { display: grid; gap: 12px; }
+@media (max-width: 640px) { .pr-counts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
 /* ---------- events ---------- */
 .ev-group { margin: 26px 0 12px; font-size: 1.3rem; }
 .ev-list { list-style: none; display: grid; gap: 16px; max-width: 760px; }
@@ -824,4 +841,4 @@ details.study .study-text { margin-top: 12px; }
 .ev-days { align-items: flex-start; }
 #event-form .panel textarea { min-height: 84px; }
 @media (max-width: 640px) { .view-head { flex-wrap: wrap; } .view-head > div { min-width: 0; max-width: 100%; overflow-wrap: anywhere; } }
-@media (max-width: 640px) { .page-learn .top-nav { order: 3; width: 100%; } .page-learn .bp-who { margin-left: auto; } .top-nav a { padding-inline: 9px; } .rx-nav a { padding-inline: 11px; } }
+@media (max-width: 640px) { .page-learn .top-nav { order: 3; width: 100%; } .page-learn .bp-who { margin-left: auto; } .top-nav { gap: 0; justify-content: space-between; } .top-nav a { padding-inline: 7px; } .rx-nav a { padding-inline: 8px; } }
