@@ -97,6 +97,10 @@ export interface Recording {
   speaker?: string;
   /** The account; empty for recordings from before there were accounts */
   bpId?: string;
+  /** The event it was recorded for, if the BP chose one */
+  eventId?: string;
+  /** Read together with the recording; empty when the event was deleted */
+  eventTitle?: string;
   createdAt: string;
   updatedAt: string;
   status: RecordingStatus;

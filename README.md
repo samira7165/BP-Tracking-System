@@ -70,8 +70,8 @@ the brand promoter to read before the test.
 
 ## Practice
 
-Every course on the Learn page has a **Practice** part. One button starts it: the AI writes 5 questions from the lessons of
-that course, marks the answers and shows a good answer for each. A brand promoter gets 3 practice exams per course
+Every course on the Learn page has a **Practice** part. One button starts it: the AI writes questions from the lessons of
+that course (the brand promoter chooses MCQ, written, video or all three), marks the answers and shows a good answer for each. A brand promoter gets 3 practice exams per course
 (`PRACTICE_PER_COURSE`). Only they see their practice; it is not part of the exams, the dashboard or the Review page.
 
 ## Events
@@ -79,6 +79,10 @@ that course, marks the answers and shows a good answer for each. A brand promote
 Under **Events** an admin makes events (name, place, days), puts approved brand promoters on them and gives each a
 task. After signing in, a brand promoter sees only their own events and tasks at **/events**, marks the task as started
 or done and can leave a note. The admin sees the progress of everyone.
+
+When recording, the brand promoter chooses the event (today's is already chosen). **My timetable** on the Events page lists
+their recordings: when, for which event, which script, how long and whether it arrived. The admin sees the same for everyone
+on the event, with the results.
 
 ## Courses for brand promoters
 
@@ -107,9 +111,10 @@ promoter (or admin).
 
 | Method | URL | What it does |
 |---|---|---|
-| `POST` | `/api/recordings` | multipart form: `video` (file), `scriptId`, `scriptVersion?` (the script's `updatedAt`), `speaker?` |
+| `POST` | `/api/recordings` | multipart form: `video` (file), `scriptId`, `scriptVersion?` (the script's `updatedAt`), `speaker?`, `eventId?` |
+| `GET` | `/api/recordings` | The signed-in brand promoter's own recordings with time, event and length. Never the result |
 | `GET` | `/api/recordings/:id` | For the BP: `checking`, `received` or `retake` (with the reason). Never the result |
-| `GET` | `/api/admin/recordings` | 🔒 List all recordings |
+| `GET` | `/api/admin/recordings` | 🔒 List all recordings; `?eventId=` for one event |
 | `GET` | `/api/admin/recordings/:id` | 🔒 Status + transcript + report |
 | `GET` | `/api/admin/recordings/:id/report` | 🔒 Only the report JSON |
 | `GET` | `/api/admin/recordings/:id/video` | 🔒 Stream the saved video |

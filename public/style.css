@@ -812,6 +812,12 @@ details.study .study-text { margin-top: 12px; }
 /* ---------- practice ---------- */
 .pr-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin: 20px 0; }
 .pr-foot .tx-spinner { display: inline-block; vertical-align: -5px; }
+.pr-types { margin: 20px 0 0; border: 0; padding: 0; }
+.pr-types legend { padding: 0; margin-bottom: 8px; font-weight: 600; }
+.pr-types > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; max-width: 640px; }
+.pr-types .option { margin: 0; }
+.pr-types small { display: block; color: var(--ink-2); }
+@media (max-width: 640px) { .pr-types > div { grid-template-columns: minmax(0, 1fr); } }
 .pr-list { list-style: none; margin-top: 8px; }
 .pr-list li { display: flex; align-items: center; gap: 8px 16px; min-height: 62px; padding: 8px 0; border-top: 1px solid var(--line-soft); }
 .pr-list li > span:first-child { flex: 1; }
@@ -821,6 +827,15 @@ details.study .study-text { margin-top: 12px; }
 .ev-record { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; max-width: 760px; margin: 20px 0; }
 .ev-record h2 { font-size: 1.2rem; }
 .ev-record > div { flex: 1 1 240px; }
+.ev-rec { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
+#timetable { margin-top: 36px; }
+#timetable-list { margin-top: 14px; }
+.ev-times td { vertical-align: top; overflow-wrap: break-word; }
+#ev-recordings td:first-child { white-space: normal; }
+#ev-recordings th, #ev-recordings td { padding-inline: 10px; }
+.ev-status.retake { background: #fbe3df; color: var(--bad); }
+.rec-event { display: block; color: var(--ink-2); }
+.ev-why { display: block; margin-top: 6px; color: var(--ink-2); }
 .ev-group { margin: 26px 0 12px; font-size: 1.3rem; }
 .ev-list { list-style: none; display: grid; gap: 16px; max-width: 760px; }
 .ev-card { display: grid; gap: 12px; }

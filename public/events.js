@@ -1,7 +1,9 @@
 // A brand promoter's events: where, when, their task, and how far it is.
 // Uses $, esc, errorText, fmtDate from report.js and bpReady, goSignIn from bp.js.
 const STATUS = { assigned: 'Not started', started: 'Started', done: 'Done' };
+const REC_STATUS = { checking: 'Being checked', received: 'Sent', retake: 'Record again' };
 let events = [];
+let recordings = [];
 
 async function call(url, { method = 'GET', body } = {}) {
   const res = await fetch(url, { method, headers: body ? { 'Content-Type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined });
@@ -28,16 +30,36 @@ function render() {
     : '<div class="empty"><p><b>No events yet</b></p><p>When your admin puts you on an event, you see it here with your task.</p></div>';
 }
 
+/** Every recording of this BP: day and time, event, script, length, and whether it arrived. */
+function renderTimetable() {
+  $('timetable').classList.remove('hidden');
+  $('timetable-list').innerHTML = recordings.length
+    ? `<table class="ev-times"><thead><tr><th>Recorded</th><th>Event</th><th>Script</th><th>Length</th><th>Status</th></tr></thead><tbody>${recordings
+        .map(
+          (r) => `<tr><td data-l="Recorded" class="num">${fmtDate(r.createdAt)}</td><td data-l="Event">${r.eventTitle ? esc(r.eventTitle) : '<span class="muted">No event</span>'}</td>
+            <td data-l="Script">${esc(r.title || 'Untitled')}</td><td data-l="Length" class="num">${r.durationSec ? fmtTime(r.durationSec) : '–'}${r.mode === 'audio' ? ' audio' : ''}</td>
+            <td data-l="Status"><span class="ev-status ${r.status === 'received' ? 'done' : r.status === 'retake' ? 'retake' : ''}">${REC_STATUS[r.status]}</span>${r.message ? `<small class="ev-why">${esc(r.message)}</small>` : ''}</td></tr>`,
+        )
+        .join('')}</tbody></table>`
+    : '<p class="empty">You have not recorded anything yet.</p>';
+}
+
+/** "2 recordings, last one 21 Dec 2026, 6:42 PM" */
+function recordedLine(id) {
+  const own = recordings.filter((r) => r.eventId === id);
+  return own.length ? `${own.length} recording${own.length === 1 ? '' : 's'}, last one ${fmtDate(own[0].createdAt)}` : 'No recording for this event yet';
+}
+
 function card(e) {
   const t = e.task;
   const id = esc(e.id);
-  const when = t.status === 'done' && t.doneAt ? ` on ${fmtDate(t.doneAt)}` : t.status === 'started' && t.startedAt ? ` on ${fmtDate(t.startedAt)}` : '';
+  const times = [t.startedAt && `Started ${fmtDate(t.startedAt)}`, t.doneAt && `Done ${fmtDate(t.doneAt)}`].filter(Boolean).join(' · ');
   return `<li class="panel-card ev-card" id="ev-${id}">
     <div class="ev-head"><h3>${esc(e.title)}</h3><span class="ev-status ${t.status}">${STATUS[t.status]}</span></div>
     <p class="ev-meta"><b>${fmtDays(e.startsOn, e.endsOn)}</b>${e.place ? ` · ${esc(e.place)}` : ''}</p>
     ${e.description ? `<p class="ev-text">${esc(e.description)}</p>` : ''}
     <div class="ev-task"><h4>Your task</h4><p class="ev-text">${esc(t.task)}</p></div>
-    ${when ? `<p class="muted small">${STATUS[t.status]}${when}</p>` : ''}
+    <div class="ev-rec"><p class="muted small">${times ? `${times}<br />` : ''}${recordedLine(e.id)}</p>${e.endsOn >= today() ? `<a class="btn" href="/?event=${id}">Record for this event</a>` : ''}</div>
     <div class="field"><label for="note-${id}">Note for your admin (optional)</label><textarea id="note-${id}" rows="2" maxlength="1000" placeholder="For example: 40 customers signed up">${esc(t.note || '')}</textarea></div>
     <p class="error hidden" role="alert"></p>
     <div class="ev-foot">${
@@ -74,8 +96,9 @@ window.setTask = async (id, status, button) => {
 
 bpReady.then(async () => {
   try {
-    events = await call('/api/events');
+    [events, recordings] = await Promise.all([call('/api/events'), call('/api/recordings')]);
     render();
+    renderTimetable();
   } catch (e) {
     $('events').innerHTML = '';
     $('load-error').textContent = e.message;

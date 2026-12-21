@@ -100,7 +100,7 @@ export class PracticeController {
 
   @Post()
   create(@Body() body: Record<string, unknown>, @CurrentBp() bp: Bp | undefined) {
-    return this.practice.create(own(bp), body?.courseId);
+    return this.practice.create(own(bp), body?.courseId, body?.type);
   }
 }
 

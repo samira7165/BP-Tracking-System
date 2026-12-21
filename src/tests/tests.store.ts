@@ -69,7 +69,7 @@ export class TestsStore {
     const [tests, attempts] = await Promise.all([this.db.query('SELECT * FROM tests WHERE practice_for = ? AND course_id = ? ORDER BY created_at DESC, id', [bpId, courseId]), this.attemptsOfBp(bpId)]);
     return tests.map(toTest).map((t) => {
       const last = attempts.filter((a) => a.testId === t.id).at(-1);
-      return { id: t.id, title: t.title, createdAt: t.createdAt, prompts: t.questions.map((q) => q.prompt), lastId: last?.id, lastStatus: last?.status, percent: last?.percent };
+      return { id: t.id, title: t.title, createdAt: t.createdAt, types: [...new Set(t.questions.map((q) => q.type))], prompts: t.questions.map((q) => q.prompt), lastId: last?.id, lastStatus: last?.status, percent: last?.percent };
     });
   }
 

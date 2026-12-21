@@ -17,4 +17,10 @@ export class CreateRecordingDto {
   @IsString()
   @MaxLength(100)
   speaker?: string;
+
+  /** The event this is recorded for; the brand promoter must be on it. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(36)
+  eventId?: string;
 }

@@ -89,7 +89,16 @@
         <article id="practice" class="lesson panel-card hidden">
           <p class="lesson-count">Practice</p>
           <h2 class="lesson-title">Practise this course</h2>
-          <p class="learn-sub">The AI asks you 5 questions about this course: 3 multiple choice, 1 written and 1 video answer. It marks your answers and shows you good ones. Only you see the result.</p>
+          <p class="learn-sub">The AI asks you questions about this course. It marks your answers and shows you good ones. Only you see the result.</p>
+          <fieldset id="pr-types" class="pr-types hidden">
+            <legend>What do you want to practise?</legend>
+            <div>
+              <label class="option"><input type="radio" name="pr-type" value="mcq" /> <span>Multiple choice (MCQ)<small>5 questions</small></span></label>
+              <label class="option"><input type="radio" name="pr-type" value="written" /> <span>Written (CQ)<small>3 questions</small></span></label>
+              <label class="option"><input type="radio" name="pr-type" value="video" /> <span>Video<small>2 questions</small></span></label>
+              <label class="option"><input type="radio" name="pr-type" value="all" checked /> <span>All three<small>3 MCQ, 1 written, 1 video</small></span></label>
+            </div>
+          </fieldset>
           <div class="pr-foot">
             <button id="pr-start" class="btn btn-mark" disabled>Start practice</button>
             <span id="pr-left" class="muted" role="status"></span>

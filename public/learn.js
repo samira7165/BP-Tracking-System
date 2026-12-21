@@ -292,6 +292,7 @@ function showResult(r) {
 window.showQuiz = showQuiz;
 
 // ---------- practice ----------
+const PRACTICE_TYPE = { mcq: 'Multiple choice', written: 'Written', video: 'Video' };
 const PRACTICE_STATE = { in_progress: 'Not sent yet', grading: 'Being checked', needs_review: 'Not marked yet' };
 
 async function showPractice() {
@@ -302,6 +303,7 @@ async function showPractice() {
   $('pr-start').textContent = 'Start practice';
   $('pr-left').textContent = '';
   $('pr-list').innerHTML = '';
+  $('pr-types').classList.add('hidden');
   window.scrollTo({ top: 0, behavior: 'smooth' });
   if (me.preview) return ($('pr-left').textContent = 'Only brand promoters can practise. You are signed in as admin.');
   let p;
@@ -313,6 +315,8 @@ async function showPractice() {
   if (course?.id !== id) return; // another course was opened meanwhile
   const open = p.practices.some((x) => !x.lastId || x.lastStatus === 'in_progress');
   $('pr-start').disabled = !open && !p.left;
+  // Nothing to choose while one is unfinished or when all are used
+  $('pr-types').classList.toggle('hidden', open || !p.left);
   $('pr-start').textContent = open ? 'Go on with my practice' : p.practices.length ? 'Start the next practice' : 'Start practice';
   $('pr-left').textContent = p.left ? `${p.left} of ${p.limit} practice exams left` : open ? 'This is your last practice exam of this course' : `You have used all ${p.limit} practice exams of this course`;
   $('pr-start').onclick = () => startPractice(id);
@@ -321,7 +325,7 @@ async function showPractice() {
         .map((x, i) => {
           const state = x.lastStatus === 'done' ? `<b>${Math.round(x.percent ?? 0)}%</b>` : PRACTICE_STATE[x.lastStatus] || 'Not started';
           const sent = x.lastId && x.lastStatus !== 'in_progress';
-          return `<li><span>Practice ${p.practices.length - i}<small>${fmtDate(x.createdAt)}</small></span><span>${state}</span>${sent ? `<a class="btn" href="/exams#attempt/${esc(x.lastId)}">See the result</a>` : ''}</li>`;
+          return `<li><span>Practice ${p.practices.length - i}<small>${x.types.length > 1 ? 'All three' : PRACTICE_TYPE[x.types[0]]} · ${fmtDate(x.createdAt)}</small></span><span>${state}</span>${sent ? `<a class="btn" href="/exams#attempt/${esc(x.lastId)}">See the result</a>` : ''}</li>`;
         })
         .join('')}</ul>`
     : '';
@@ -337,16 +341,19 @@ async function startPractice(courseId) {
   const left = $('pr-left').textContent;
   practiceError('');
   $('pr-start').disabled = true;
+  $('pr-types').disabled = true;
   $('pr-start').textContent = 'One moment…';
   $('pr-left').innerHTML = '<span class="tx-spinner" aria-hidden="true"></span> The AI is preparing your questions. This can take up to a minute.';
   try {
-    const s = await getJson('/api/practice', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ courseId }) });
+    const s = await getJson('/api/practice', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ courseId, type: document.querySelector('[name=pr-type]:checked').value }) });
     location.href = `/exams#attempt/${s.id}`;
   } catch (e) {
     practiceError(e.message);
     $('pr-start').disabled = false;
     $('pr-start').textContent = label;
     $('pr-left').textContent = left;
+  } finally {
+    $('pr-types').disabled = false;
   }
 }
 

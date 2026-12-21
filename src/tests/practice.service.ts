@@ -6,8 +6,13 @@ import { Test } from './test.types';
 import { TestsService } from './tests.service';
 import { TestsStore } from './tests.store';
 
-/** The questions of every practice exam */
-const COUNTS = { mcq: 3, written: 1, video: 1 };
+/** What a brand promoter can choose, with the number of questions */
+const KINDS = {
+  all: { mcq: 3, written: 1, video: 1 },
+  mcq: { mcq: 5, written: 0, video: 0 },
+  written: { mcq: 0, written: 3, video: 0 },
+  video: { mcq: 0, written: 0, video: 2 },
+};
 const PASS_MARK = 60;
 const DEFAULT_PER_COURSE = 3;
 /** Course text given to the AI, roughly 20 pages */
@@ -47,7 +52,9 @@ export class PracticeService {
   }
 
   /** Lets the AI write the questions, then starts the attempt. One that was not sent yet is opened again instead. */
-  async create(bp: Bp, courseId: unknown) {
+  async create(bp: Bp, courseId: unknown, kind: unknown = 'all') {
+    if (typeof kind !== 'string' || !Object.keys(KINDS).includes(kind)) throw new BadRequestException('Choose multiple choice, written, video or all three.');
+    const counts = KINDS[kind as keyof typeof KINDS];
     const course = await this.course(courseId);
     if (!course.lessonCount) throw new BadRequestException('This course has no lessons to practise yet.');
     if (this.busy.has(bp.id)) throw new HttpException('Your questions are already being made. Wait a moment.', HttpStatus.TOO_MANY_REQUESTS);
@@ -58,7 +65,7 @@ export class PracticeService {
       if (open) return await this.tests.start(open.id, {}, bp);
       if (earlier.length >= this.limit) throw new ForbiddenException(`You have used all ${this.limit} practice exams of this course.`);
 
-      const questions = await this.generator.practice({ counts: COUNTS, material: course.text.slice(0, MAX_MATERIAL), asked: earlier.flatMap((p) => p.prompts) });
+      const questions = await this.generator.practice({ counts, material: course.text.slice(0, MAX_MATERIAL), asked: earlier.flatMap((p) => p.prompts) });
       const now = new Date().toISOString();
       const test: Test = {
         id: randomUUID(),

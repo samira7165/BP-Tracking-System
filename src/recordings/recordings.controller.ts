@@ -9,6 +9,7 @@ import {
   Param,
   ParseIntPipe,
   Post,
+  Query,
   Res,
   UploadedFile,
   UseGuards,
@@ -39,6 +40,12 @@ export class RecordingsController {
     return this.recordings.toPromoter(await this.recordings.create(file, dto, bp));
   }
 
+  /** The signed-in brand promoter's own recordings, newest first. An admin previewing has none. */
+  @Get()
+  mine(@CurrentBp() bp: Bp | undefined) {
+    return bp ? this.recordings.mine(bp) : [];
+  }
+
   @Get(':id')
   async get(@Param('id') id: string, @CurrentBp() bp: Bp | undefined) {
     const rec = await this.recordings.get(id);
@@ -53,8 +60,8 @@ export class AdminRecordingsController {
   constructor(private readonly recordings: RecordingsService) {}
 
   @Get()
-  list() {
-    return this.recordings.list();
+  list(@Query('eventId') eventId?: string) {
+    return this.recordings.list(typeof eventId === 'string' && eventId ? eventId : undefined);
   }
 
   @Get(':id')

@@ -7,18 +7,24 @@ import { Recording } from './recording.types';
 export class RecordingsStore {
   constructor(private readonly db: DatabaseService) {}
 
-  /** Newest first, without the long texts. */
-  async list(): Promise<RecordingSummary[]> {
+  /** Newest first, without the long texts; of one event or one BP if asked. */
+  async list(filter: { eventId?: string; bpId?: string } = {}): Promise<RecordingSummary[]> {
+    const where = [filter.eventId && 'r.event_id = ?', filter.bpId && 'r.bp_id = ?'].filter(Boolean).join(' AND ');
     const rows = await this.db.query(
-      `SELECT id, script_title, bp_name, created_at, status, verdict, overall_score, appearance_score, keywords_said, keywords_total, error, needs_retake, media
-       FROM recordings ORDER BY created_at DESC, id`,
+      `SELECT r.id, r.script_title, r.bp_name, r.event_id, e.title AS event_title, r.duration_sec, r.created_at, r.status, r.verdict, r.overall_score, r.appearance_score, r.keywords_said, r.keywords_total, r.error, r.needs_retake, r.media
+       FROM recordings r LEFT JOIN events e ON e.id = r.event_id ${where && `WHERE ${where}`} ORDER BY r.created_at DESC, r.id`,
+      [filter.eventId, filter.bpId].filter(Boolean),
     );
     return rows.map(rowToSummary);
   }
 
   async get(id: string): Promise<Recording | undefined> {
-    const [row] = await this.db.query('SELECT * FROM recordings WHERE id = ?', [id]);
+    const [row] = await this.db.query('SELECT r.*, e.title AS event_title FROM recordings r LEFT JOIN events e ON e.id = r.event_id WHERE r.id = ?', [id]);
     return row && rowToRecording(row);
+  }
+
+  async isOnEvent(bpId: string, eventId: string): Promise<boolean> {
+    return (await this.db.query('SELECT 1 FROM event_tasks WHERE event_id = ? AND bp_id = ?', [eventId, bpId])).length > 0;
   }
 
   /** Waiting or interrupted, in the order they joined the line. */

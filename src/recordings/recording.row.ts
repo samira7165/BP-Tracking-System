@@ -8,6 +8,9 @@ export interface RecordingSummary {
   id: string;
   title?: string;
   speaker?: string;
+  eventId?: string;
+  eventTitle?: string;
+  durationSec?: number;
   createdAt: string;
   status: RecordingStatus;
   verdict?: Verdict;
@@ -26,6 +29,7 @@ export function recordingToRow(rec: Partial<Recording>): Row {
   const has = (key: keyof Recording) => key in rec;
   if (has('speaker')) row.bp_name = rec.speaker ?? null;
   if (has('bpId')) row.bp_id = rec.bpId ?? null;
+  if (has('eventId')) row.event_id = rec.eventId ?? null;
   if (has('scriptId')) row.script_id = rec.scriptId ?? null;
   if (has('title')) row.script_title = rec.title ?? null;
   if (has('status')) row.status = rec.status;
@@ -74,6 +78,8 @@ export function rowToRecording(row: Row): Recording {
     scriptId: row.script_id ?? undefined,
     speaker: row.bp_name ?? undefined,
     bpId: row.bp_id ?? undefined,
+    eventId: row.event_id ?? undefined,
+    eventTitle: row.event_title ?? undefined,
     createdAt: row.created_at.toISOString(),
     updatedAt: row.updated_at.toISOString(),
     status: row.status,
@@ -111,6 +117,9 @@ export function rowToSummary(row: Row): RecordingSummary {
     id: row.id,
     title: row.script_title ?? undefined,
     speaker: row.bp_name ?? undefined,
+    eventId: row.event_id ?? undefined,
+    eventTitle: row.event_title ?? undefined,
+    durationSec: row.duration_sec === null ? undefined : Number(row.duration_sec),
     createdAt: row.created_at.toISOString(),
     status: row.status,
     verdict: row.verdict ?? undefined,

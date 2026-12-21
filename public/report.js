@@ -176,7 +176,7 @@ function showReport(rec) {
     <div class="rp-head">
       <div>
         <h2>${esc(rec.title || 'Untitled')}</h2>
-        <p class="rp-by">${rec.speaker ? esc(rec.speaker) + ', ' : ''}${fmtDate(rec.createdAt)}</p>
+        <p class="rp-by">${rec.speaker ? esc(rec.speaker) + ', ' : ''}${fmtDate(rec.createdAt)}${rec.eventTitle ? ` · ${esc(rec.eventTitle)}` : ''}</p>
       </div>
       <div class="rp-actions">${actions}</div>
     </div>`;

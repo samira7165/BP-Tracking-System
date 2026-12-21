@@ -334,7 +334,7 @@ function renderHistory() {
   const result = $('filter-result').value;
   const items = recordings.filter(
     (r) =>
-      (!text || `${r.speaker || ''} ${r.title || ''}`.toLowerCase().includes(text)) &&
+      (!text || `${r.speaker || ''} ${r.title || ''} ${r.eventTitle || ''}`.toLowerCase().includes(text)) &&
       (!result || r.verdict === result || r.status === result),
   );
   if (!items.length && recordings.length) {
@@ -348,7 +348,7 @@ function renderHistory() {
           .map(
             (r) => `<tr>
               <td class="cell-main"><a class="row-title" href="#recordings/${r.id}">${esc(r.speaker || 'No name given')}</a></td>
-              <td data-l="Script">${esc(r.title || 'Untitled')}</td>
+              <td data-l="Script">${esc(r.title || 'Untitled')}${r.eventTitle ? `<small class="rec-event">${esc(r.eventTitle)}</small>` : ''}</td>
               <td data-l="Script check">${resultCell(r)}</td>
               <td data-l="Keywords" class="num">${r.keywordsTotal ? `<span class="${r.keywordsSaid === r.keywordsTotal ? 'kw-all' : 'kw-some'}"><b>${r.keywordsSaid}</b> of ${r.keywordsTotal}</span>` : '<span class="result busy">–</span>'}</td>
               <td data-l="Appearance" class="num">${r.mode === 'audio' ? '<span class="result busy">Audio only</span>' : r.appearanceScore == null ? '<span class="result busy">–</span>' : `<b>${r.appearanceScore}</b>/100`}</td>

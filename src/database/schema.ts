@@ -26,6 +26,8 @@ export const ADDED_COLUMNS: [string, string, string][] = [
   // Practice exams the AI made for one brand promoter; left out of exam lists, the dashboard and the Review page
   ['tests', 'practice_for', "CHAR(36) NULL COMMENT 'Practice: account it was made for' AFTER lesson_id"],
   ['test_submissions', 'practice', "TINYINT(1) NOT NULL DEFAULT 0 COMMENT '1 = attempt at a practice exam' AFTER bp_id"],
+  // Empty: recorded without choosing an event. A deleted event leaves its recordings
+  ['recordings', 'event_id', "CHAR(36) NULL COMMENT 'Event it was recorded for' AFTER bp_id"],
 ];
 
 export const TABLES = [

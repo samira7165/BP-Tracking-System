@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, Logger, NotFoundException, OnApplicationBootstrap, OnModuleDestroy, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, OnApplicationBootstrap, OnModuleDestroy, ServiceUnavailableException } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { unlink } from 'fs/promises';
 import { join } from 'path';
@@ -71,6 +71,7 @@ export class RecordingsService implements OnApplicationBootstrap, OnModuleDestro
     let script: Script;
     try {
       script = await this.scriptFor(dto);
+      if (bp && dto.eventId && !(await this.store.isOnEvent(bp.id, dto.eventId))) throw new BadRequestException('You are not on this event (any more). Choose another event, then send again.');
     } catch (e) {
       // Multer has already written the file, so don't leave it behind.
       await unlink(file.path).catch(() => undefined);
@@ -84,6 +85,7 @@ export class RecordingsService implements OnApplicationBootstrap, OnModuleDestro
       scriptId: script.id,
       speaker: bp?.name ?? (dto.speaker?.trim() || undefined),
       bpId: bp?.id,
+      eventId: (bp && dto.eventId) || undefined,
       createdAt: now,
       updatedAt: now,
       status: 'queued',
@@ -125,8 +127,13 @@ export class RecordingsService implements OnApplicationBootstrap, OnModuleDestro
     return script;
   }
 
-  async list() {
-    return (await this.store.list()).map((r) => ({ ...r, queue: this.jobs.position('recording', r.id) ?? undefined }));
+  async list(eventId?: string) {
+    return (await this.store.list({ eventId })).map((r) => ({ ...r, queue: this.jobs.position('recording', r.id) ?? undefined }));
+  }
+
+  /** One BP's own timetable: when, for which event, which script, and whether it arrived. Never the result. */
+  async mine(bp: Bp) {
+    return (await this.store.list({ bpId: bp.id })).map((r) => ({ ...this.toPromoter(r), eventId: r.eventId, eventTitle: r.eventTitle, mode: r.mode, durationSec: r.durationSec }));
   }
 
   async get(id: string): Promise<Recording> {
@@ -208,7 +215,7 @@ export class RecordingsService implements OnApplicationBootstrap, OnModuleDestro
   }
 
   /** What a brand promoter may know: that it arrived, or that it has to be recorded again. */
-  toPromoter(rec: Recording) {
+  toPromoter(rec: Pick<Recording, 'id' | 'title' | 'createdAt' | 'status' | 'needsRetake' | 'error'>) {
     const finished = rec.status === 'done' || rec.status === 'failed';
     const status = rec.status === 'failed' && rec.needsRetake ? 'retake' : finished ? 'received' : 'checking';
     return {

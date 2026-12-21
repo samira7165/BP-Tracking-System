@@ -74,6 +74,7 @@ function render() {
   }
   const locked = RecordState.locked(state);
   $('script-select').disabled = locked || !scripts.length;
+  $('event-select').disabled = locked;
   $('cam-select').disabled = locked || !devices.current();
   $('mic-select').disabled = locked || !devices.current();
   $('file-input').disabled = locked;
@@ -243,6 +244,26 @@ $('script-select').onchange = () => {
   store.set('sc_script', $('script-select').value);
   showScript();
 };
+
+/** The events to record for: ?event=… from the Events page, or else the one that is on today. */
+async function loadEvents() {
+  let events = [];
+  try {
+    const res = await fetch('/api/events');
+    if (!res.ok) throw new Error(res.statusText);
+    events = await res.json();
+  } catch {
+    return toast('Could not load your events. Reload the page to choose one.', true);
+  }
+  const d = new Date();
+  const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const asked = new URLSearchParams(location.search).get('event');
+  const open = events.filter((e) => e.endsOn >= today || e.id === asked);
+  const first = open.find((e) => e.id === asked) || open.find((e) => e.startsOn <= today);
+  $('event-field').hidden = !open.length;
+  $('event-select').innerHTML = `<option value="">No event</option>${open.map((e) => `<option value="${esc(e.id)}">${esc(e.title)}</option>`).join('')}`;
+  $('event-select').value = first?.id || '';
+}
 
 // Text size, remembered on this device
 const SIZES = [15, 17, 19, 21, 24, 28];
@@ -594,6 +615,7 @@ function send() {
   form.append('scriptId', s.id);
   form.append('scriptVersion', s.updatedAt);
   form.append('speaker', me.name);
+  if ($('event-select').value) form.append('eventId', $('event-select').value);
   form.append('video', take.file, take.file.name || 'pitch.webm');
   progress('Sending… 0%', 0);
   const xhr = new XMLHttpRequest();
@@ -721,6 +743,6 @@ $('btn-clear-takes').onclick = () => {
 (async () => {
   me = await bpReady;
   render();
-  await loadScripts();
+  await Promise.all([loadScripts(), loadEvents()]);
   refreshTakes();
 })();

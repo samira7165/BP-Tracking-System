@@ -75,6 +75,7 @@ function renderEvent() {
         <ul id="ev-found" class="ev-found"></ul>
         ${e.tasks.length ? `<ol class="edit-list">${e.tasks.map(personHtml).join('')}</ol>` : '<p class="empty slim">Nobody is on this event yet.</p>'}
       </section>
+      ${e.id ? '<section class="panel"><div class="panel-head"><h2>Timetable</h2><p class="key-status" id="ev-rec-count"></p></div><p class="panel-text">Every recording made for this event, newest first.</p><div id="ev-recordings"><p class="empty slim">Loading…</p></div></section>' : ''}
       ${e.id ? '<section class="panel danger-zone"><div class="panel-head"><h2>Delete event</h2><button type="button" class="btn btn-danger" onclick="deleteEvent()">Delete event</button></div></section>' : ''}
       <div id="event-savebar" class="savebar ${eventDirty || !e.id ? 'show' : ''}"><span>${e.id ? 'Unsaved changes' : 'New event'}</span><span id="event-save-error" class="savebar-error" role="alert"></span><button class="btn btn-mark" id="btn-save-event">Save event</button></div>
     </form>`;
@@ -85,6 +86,30 @@ function renderEvent() {
   };
   $('event-form').onsubmit = saveEvent;
   findPeople();
+  if (e.id) showEventRecordings(e.id);
+}
+
+/** Who recorded what and when for this event. */
+async function showEventRecordings(id) {
+  let list;
+  let error = '';
+  try {
+    list = await api(`/api/admin/recordings?eventId=${encodeURIComponent(id)}`);
+  } catch (e) {
+    error = e.message;
+  }
+  if (editingEvent?.id !== id || !$('ev-recordings')) return; // moved on meanwhile
+  $('ev-rec-count').textContent = list?.length || '';
+  $('ev-recordings').innerHTML = error
+    ? `<p class="empty slim">Could not load the recordings: ${esc(error)}</p>`
+    : list.length
+      ? `<table class="ev-times"><thead><tr><th>Recorded</th><th>Brand promoter</th><th>Script</th><th>Length</th><th>Result</th><th><span class="sr">Actions</span></th></tr></thead><tbody>${list
+          .map(
+            (r) => `<tr><td data-l="Recorded" class="num">${fmtDate(r.createdAt)}</td><td data-l="Brand promoter">${esc(r.speaker || 'No name given')}</td><td data-l="Script">${esc(r.title || 'Untitled')}</td>
+              <td data-l="Length" class="num">${r.durationSec ? fmtTime(r.durationSec) : '–'}${r.mode === 'audio' ? ' audio' : ''}</td><td data-l="Result">${resultCell(r)}</td><td class="cell-actions"><a class="link" href="#recordings/${esc(r.id)}">View</a></td></tr>`,
+          )
+          .join('')}</tbody></table>`
+      : '<p class="empty slim">Nobody has recorded for this event yet.</p>';
 }
 
 function personHtml(t, i) {
@@ -147,7 +172,7 @@ async function saveEvent(x) {
 }
 
 window.deleteEvent = async () => {
-  if (!(await confirmAction('Delete this event?', 'Brand promoters no longer see it, and their tasks and notes are deleted. You cannot undo this.'))) return;
+  if (!(await confirmAction('Delete this event?', 'Brand promoters no longer see it, and their tasks and notes are deleted. Recordings stay, but no longer say which event they were for. You cannot undo this.'))) return;
   try {
     await api(`${EV_API}/${editingEvent.id}`, { method: 'DELETE' });
     eventDirty = false;
