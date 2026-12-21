@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, HttpException, HttpStatus, Injectable, Logger, NotFoundException, UnauthorizedException } from '@nestjs/common';
-import { createHmac, randomUUID, timingSafeEqual } from 'crypto';
+import { createHash, createHmac, randomUUID, timingSafeEqual } from 'crypto';
 import { isDistrictOf } from '../tests/regions';
 import { Bp, BP_STATUSES, BpStatus } from './bp.types';
 import { BpsStore, BpWithHash } from './bps.store';
@@ -48,8 +48,18 @@ export class BpsService {
 
   /** Gives the account and a session token. The same message for a wrong phone and a wrong password. */
   async signIn(body: Record<string, unknown>): Promise<{ bp: Bp; token: string }> {
-    const phone = phoneOrFail(body.phone);
     const password = typeof body.password === 'string' ? body.password.slice(0, 200) : '';
+    const test = this.testUser();
+    if (test && String(body.phone ?? '').trim().toLowerCase() === test.name) {
+      this.checkBreak(TEST_PHONE);
+      if (!sameText(password, test.password)) {
+        this.countWrong(TEST_PHONE);
+        throw new UnauthorizedException('Wrong user name or password.');
+      }
+      this.wrong.delete(TEST_PHONE);
+      return this.signInTest();
+    }
+    const phone = phoneOrFail(body.phone);
     this.checkBreak(phone);
     const found = await this.store.byPhone(phone);
     // The hash is also worked out for unknown numbers, so both take equally long
@@ -60,6 +70,13 @@ export class BpsService {
     }
     this.wrong.delete(phone);
     return this.open(found);
+  }
+
+  /** TEST_USER and TEST_PASSWORD in the environment: a user name for trying the site out. Off unless both are set. */
+  testUser(): { name: string; password: string } | undefined {
+    const name = process.env.TEST_USER?.trim().toLowerCase();
+    const password = process.env.TEST_PASSWORD?.trim();
+    return name && password && password.length >= MIN_PASSWORD ? { name, password } : undefined;
   }
 
   /** Signs in "Test BP" without a password; made on first use. The controller decides if this is allowed. */
@@ -141,6 +158,9 @@ export class BpsService {
 
 /** Signed with the BP's own password hash: a new password ends all sessions, and no server secret is needed. */
 const sign = (bp: BpWithHash, expires: string) => createHmac('sha256', `bp-session:${bp.passwordHash}`).update(`${bp.id}.${expires}`).digest('hex');
+
+/** Hashed first: timingSafeEqual needs equal lengths. */
+const sameText = (a: string, b: string) => timingSafeEqual(createHash('sha256').update(a).digest(), createHash('sha256').update(b).digest());
 
 const withoutHash = ({ passwordHash: _hash, ...bp }: BpWithHash): Bp => bp;
 

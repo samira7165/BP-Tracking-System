@@ -85,6 +85,19 @@ function fillDistricts() {
 }
 $('up-division').onchange = fillDistricts;
 
+/** With a test user name on the server, the field also takes letters (a phone would show only numbers). */
+async function allowUserName() {
+  try {
+    const res = await fetch('/api/bp/sign-in-options');
+    if (!res.ok || !(await res.json()).userName) return;
+    $('in-phone').type = 'text';
+    $('in-phone').inputMode = 'text';
+    $('in-phone').autocapitalize = 'none';
+    $('in-phone-label').textContent = 'Mobile number or user name';
+  } catch {}
+}
+allowUserName();
+
 (async () => {
   route();
   try {

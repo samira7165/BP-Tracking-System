@@ -34,6 +34,12 @@ export class BpController {
     return profile(bp);
   }
 
+  /** For the sign-in page: whether a user name can be typed instead of a mobile number. */
+  @Get('sign-in-options')
+  options() {
+    return { userName: !!this.bps.testUser() };
+  }
+
   @Post('logout')
   @HttpCode(204)
   signOut(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
