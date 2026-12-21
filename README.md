@@ -32,7 +32,8 @@ Browser (record) ──upload──▶ NestJS ──▶ uploads/  (video saved)
    npm run start:dev
    ```
 6. Open **http://localhost:3000/admin**, log in with `ADMIN_PASSWORD`, add your Gemini API key under **Settings**, and add a script.
-7. Open **http://localhost:3000**, choose the script, turn on the camera, record, and click **Upload & check**.
+7. Open **http://localhost:3000/login** and create a brand promoter account. Approve it in the dashboard under **Promoters**, sign in, then
+   open **Record**, choose the script, turn on the camera, record and send.
 
 Use your own port if you changed `PORT` in `.env`.
 
@@ -51,6 +52,25 @@ Use your own port if you changed `PORT` in `.env`.
    `ADMIN_PASSWORD`, `DB_HOST`, `DB_PORT=4000`, `DB_USER`, `DB_PASSWORD`, `DB_NAME=bp_management`,
    `STORAGE_DIR=/var/data`. Optional: `GEMINI_API_KEY` (or add the key in Settings after logging in).
 4. Deploy. The tables are created on the first start.
+
+## Brand promoter accounts
+
+Brand promoters sign up at **/login** with their mobile number and a password. An admin approves them under
+**Promoters**, and can block an account or reset its password there. Events, Learn, Exams and Record all need a
+sign-in. A signed-in admin can open those pages too, as a preview.
+
+## Lesson tests
+
+In a course, every saved lesson has a **Test** row. A test has any mix of multiple-choice (MCQ), written (CQ) and video
+questions. A video question checks one thing: posture, voice or script. Each written or video question is marked by the
+AI or by a person (**Review** in the dashboard). A reference script, typed or as a PDF or Word file, can be added for
+the brand promoter to read before the test.
+
+## Events
+
+Under **Events** an admin makes events (name, place, days), puts approved brand promoters on them and gives each a
+task. After signing in, a brand promoter sees only their own events and tasks at **/events**, marks the task as started
+or done and can leave a note. The admin sees the progress of everyone.
 
 ## Courses for brand promoters
 
@@ -74,7 +94,8 @@ If the AI call fails, you still get the word-by-word report (`generatedBy: "loca
 
 ## API
 
-Rows marked 🔒 need the admin login cookie.
+Rows marked 🔒 need the admin login cookie. `/api/recordings`, `/api/scripts` and the other pages' routes need a signed-in brand
+promoter (or admin).
 
 | Method | URL | What it does |
 |---|---|---|
@@ -87,6 +108,10 @@ Rows marked 🔒 need the admin login cookie.
 | `POST` | `/api/admin/recordings/:id/reprocess` | 🔒 Run speech-to-text + AI again |
 | `DELETE` | `/api/admin/recordings/:id` | 🔒 Delete recording and video |
 | `GET` | `/api/scripts` | Scripts shown on the recording page |
+| `GET` | `/api/events` | The signed-in brand promoter's events, each with their own task |
+| `PUT` | `/api/events/:id/status` | JSON `status` (`started` or `done`), `note?` |
+| `GET` / `POST` | `/api/admin/events` | 🔒 List events; add one: JSON `title`, `startsOn`, `endsOn?`, `place?`, `description?`, `tasks: [{ bpId, task }]` |
+| `GET` / `PUT` / `DELETE` | `/api/admin/events/:id` | 🔒 One event with everyone's progress; edit; delete |
 | `POST` | `/api/admin/login` | JSON `{ "password": "..." }`, sets the login cookie |
 | `POST` | `/api/admin/logout` | Clears the login cookie |
 | `GET` | `/api/admin/scripts` | 🔒 All scripts, including hidden ones |
@@ -103,7 +128,8 @@ before it. The queue survives a server restart.
 
 Test with curl:
 ```bash
-curl -F "video=@my-video.mp4" -F "scriptId=<id from /api/scripts>" http://localhost:3000/api/recordings
+curl -c cookies.txt -H "Content-Type: application/json" -d '{"phone":"01...","password":"..."}' http://localhost:3000/api/bp/login
+curl -b cookies.txt -F "video=@my-video.mp4" -F "scriptId=<id from /api/scripts>" http://localhost:3000/api/recordings
 ```
 
 ## Project structure

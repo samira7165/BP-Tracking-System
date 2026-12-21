@@ -10,6 +10,7 @@ import { SettingsService } from '../settings/settings.service';
 import { AudioExtractorService } from '../transcription/audio-extractor.service';
 import { TranscriptionService } from '../transcription/transcription.service';
 import {
+  CHECK_RUBRICS,
   VIDEO_PROMPT,
   VIDEO_RUBRIC,
   VIDEO_SCHEMA,
@@ -104,7 +105,7 @@ export class GradingService implements OnApplicationBootstrap, OnModuleDestroy {
       await this.store.updateAnswer(id, { status: 'processing', jobAttempts: answer.jobAttempts + 1, error: undefined });
       const gemini = this.settings.gemini();
       if (!gemini) throw new Error('No Gemini API key has been added yet. An admin can add one in Settings.');
-      const evaluation = question.type === 'video' ? await this.markVideo(gemini, answer, question) : await this.markWritten(gemini, answer, question);
+      const evaluation = await this.mark(gemini, answer, question);
       const marks = Math.round(((answer.maxMarks * evaluation.percent) / 100) * 100) / 100;
       await this.store.updateAnswer(id, { evaluation, marks, status: 'done', error: undefined });
       this.logger.log(`Answer ${id} (${question.type}): ${evaluation.percent}%, ${marks}/${answer.maxMarks}`);
@@ -121,6 +122,13 @@ export class GradingService implements OnApplicationBootstrap, OnModuleDestroy {
     } finally {
       await this.store.recomputeTotals(answer.submissionId).catch((e) => this.logger.error(`Totals of ${answer.submissionId}: ${(e as Error).message}`));
     }
+  }
+
+  private mark(gemini: GeminiClient, answer: TestAnswer, q: TestQuestion): Promise<Evaluation> {
+    if (q.type === 'written') return this.markWritten(gemini, answer, q);
+    if (q.videoCheck === 'posture') return this.markPosture(gemini, answer, q);
+    if (q.videoCheck) return this.markSpoken(gemini, answer, q, q.videoCheck);
+    return this.markVideo(gemini, answer, q);
   }
 
   /** Asks once more when the reply is not the JSON asked for. */
@@ -163,6 +171,92 @@ export class GradingService implements OnApplicationBootstrap, OnModuleDestroy {
       adminFeedback: String(raw.adminFeedback ?? ''),
       generatedAt: new Date().toISOString(),
     };
+  }
+
+  /** A posture question: only the picture counts, so an answer without speech is fine. */
+  private async markPosture(gemini: GeminiClient, answer: TestAnswer, q: TestQuestion): Promise<Evaluation> {
+    if (!answer.video) throw new RetakeError('No video was sent for this question.');
+    const videoPath = join(ANSWER_DIR, answer.video.file);
+    const frames = await this.audio.frames(videoPath, FRAME_DIR, answer.id, await this.audio.videoLength(videoPath), FRAME_COUNT);
+    const images = await Promise.all(frames.map(async (f) => ({ type: 'image', data: (await readFile(f.path)).toString('base64'), mime_type: 'image/jpeg' })));
+    const text = [`QUESTION:\n"""\n${q.prompt}\n"""`, lookFor(q), `The ${frames.length} pictures are frames at ${frames.map((f) => `${f.atSec}s`).join(', ')} of the video.`].join('\n\n');
+    const { version, prompt, schema } = CHECK_RUBRICS.posture;
+    const raw = await this.ask(gemini, prompt, [...images, { type: 'text', text }], schema, scored);
+    const percent = pct(raw.score);
+    return {
+      rubricVersion: version,
+      model: this.model,
+      percent,
+      skills: { presentation: percent },
+      keyPoints: matchPoints(q.keyPoints ?? [], raw.keyPoints),
+      notes: { presentation: String(raw.note ?? '') },
+      presentation: { eyeContact: rating(raw.eyeContact), posture: rating(raw.posture), expression: rating(raw.expression), grooming: rating(raw.grooming), productVisible: raw.productVisible === true },
+      frames: frames.map(({ n, atSec }) => ({ n, atSec })),
+      studentFeedback: String(raw.studentFeedback ?? ''),
+      adminFeedback: String(raw.adminFeedback ?? ''),
+      generatedAt: new Date().toISOString(),
+    };
+  }
+
+  /** A voice or script question: only the sound counts. Voice is judged from the audio, the script from the text. */
+  private async markSpoken(gemini: GeminiClient, answer: TestAnswer, q: TestQuestion, check: 'voice' | 'script'): Promise<Evaluation> {
+    if (!answer.video) throw new RetakeError('No video was sent for this question.');
+    const audio = await this.audio.extract(join(ANSWER_DIR, answer.video.file));
+    try {
+      const timing = await this.audio.speechTiming(audio.path, audio.durationSec);
+      const transcript = await this.transcription.transcribe(audio);
+      await this.store.updateAnswer(answer.id, { transcript: transcript.text });
+      if (countWords(transcript.text) < 3) throw new RetakeError('Almost nothing could be heard in this answer. Check the microphone.');
+      const vocab = vocabularyMetrics(transcript.text, q.keywords ?? [], q.bannedWords ?? [], audio.durationSec);
+      const metrics = { ...vocab, longPauses: timing.longPauses, talkRatio: timing.talkRatio === undefined ? undefined : Math.round(timing.talkRatio * 100) / 100 };
+      const { version, prompt, schema } = CHECK_RUBRICS[check];
+      const question = `QUESTION:\n"""\n${q.prompt}\n"""`;
+      const said = `TRANSCRIPT:\n"""\n${transcript.text}\n"""`;
+      let input: unknown[];
+      if (check === 'voice') {
+        const bytes = await readFile(audio.path);
+        const attached = bytes.length <= MAX_INLINE_AUDIO;
+        const measured = `MEASURED BY CODE: ${metrics.words} words${metrics.wordsPerMinute ? `, ${metrics.wordsPerMinute} words per minute` : ''}, ${metrics.fillerCount} filler words, ${metrics.longPauses} pauses of 2 s or more`;
+        const text = [question, lookFor(q), measured, said, attached ? 'The audio of the answer is attached.' : 'The audio was too long to attach; judge from the transcript and the numbers.'].join('\n\n');
+        input = [...(attached ? [{ type: 'audio', data: bytes.toString('base64'), mime_type: 'audio/mp3' }] : []), { type: 'text', text }];
+      } else {
+        const points = q.keyPoints ?? [];
+        const text = [
+          question,
+          `REFERENCE SCRIPT:\n"""\n${q.referenceScript || '(none given: judge from the question and key points)'}\n"""`,
+          points.length ? `KEY POINTS:\n${points.map((p, i) => `${i + 1}. ${p}`).join('\n')}` : 'KEY POINTS: none given; judge against the reference script.',
+          said,
+        ].join('\n\n');
+        input = [{ type: 'text', text }];
+      }
+      const raw = await this.ask(gemini, prompt, input, schema, scored);
+      const ai = pct(raw.score);
+      const base = {
+        rubricVersion: version,
+        model: this.model,
+        keyPoints: matchPoints(q.keyPoints ?? [], raw.keyPoints),
+        metrics,
+        studentFeedback: String(raw.studentFeedback ?? ''),
+        adminFeedback: String(raw.adminFeedback ?? ''),
+        generatedAt: new Date().toISOString(),
+      };
+      if (check === 'voice') {
+        const code = styleCodeScore(vocab.wordsPerMinute, timing.longPauses, audio.durationSec);
+        const percent = Math.round(code * 0.4 + ai * 0.6);
+        return { ...base, percent, skills: { talkingStyle: percent }, notes: { talkingStyle: String(raw.note ?? ''), codeScores: `Pace and pauses by code ${code}/100, AI ${ai}/100` } };
+      }
+      // Brand words and banned words are counted by code, when the trainer gave any
+      const words = q.keywords?.length || q.bannedWords?.length ? vocabularyCodeScore(vocab) : undefined;
+      return {
+        ...base,
+        percent: words === undefined ? ai : Math.round(ai * 0.8 + words * 0.2),
+        skills: { accuracy: ai, vocabulary: words },
+        wrongClaims: strings(raw.wrongClaims),
+        notes: { accuracy: String(raw.note ?? '') },
+      };
+    } finally {
+      await unlink(audio.path).catch(() => undefined);
+    }
   }
 
   /**
@@ -246,6 +340,12 @@ export class GradingService implements OnApplicationBootstrap, OnModuleDestroy {
 }
 
 const pct = (v: unknown) => Math.max(0, Math.min(100, Math.round(Number(v) || 0)));
+const lookFor = (q: TestQuestion) => (q.keyPoints?.length ? `WHAT TO LOOK FOR:\n${q.keyPoints.map((p, i) => `${i + 1}. ${p}`).join('\n')}` : 'WHAT TO LOOK FOR: nothing special.');
+/** The reply has to hold a score. */
+const scored = (r: any) => {
+  if (!Number.isFinite(Number(r?.score))) throw new Error('no score');
+  return r;
+};
 const rating = (v: unknown): Rating => (['good', 'fair', 'poor'].includes(String(v)) ? (String(v) as Rating) : 'fair');
 const strings = (v: unknown) => (Array.isArray(v) ? v.map(String).filter((s) => s.trim()) : []);
 

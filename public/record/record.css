@@ -38,12 +38,6 @@
 .rx-nav a[aria-current] { background: var(--rx-grey-pill); color: var(--rx-text); font-weight: 600; }
 .rx-rec-pill { display: inline-flex; align-items: center; gap: 8px; margin: 0 0 0 auto; padding: 8px 14px; border-radius: 999px; background: var(--rx-red); color: #fff; font-weight: 600; font-variant-numeric: tabular-nums; }
 .rx-rec-pill i { width: 9px; height: 9px; border-radius: 50%; background: #fff; animation: rx-blink 1.2s steps(2, jump-none) infinite; }
-.rx-who { display: inline-flex; align-items: center; gap: 12px; margin-left: auto; min-height: 44px; padding: 4px 4px 4px 14px; font: inherit; color: inherit; text-align: right; background: none; border: 1px solid transparent; border-radius: 999px; cursor: pointer; }
-.rx-rec-pill:not([hidden]) + .rx-who { margin-left: 0; }
-.rx-who:hover { background: #fff; border-color: var(--rx-line); }
-.rx-who-text { display: grid; line-height: 1.25; }
-.rx-who-text small { color: var(--rx-text-2); font-size: .85rem; }
-.rx-avatar { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--rx-text); color: #fff; font-weight: 600; font-size: .95rem; }
 
 /* ---------- layout ---------- */
 .rx { max-width: 1320px; margin: 0 auto; padding: 8px 28px 48px; }
@@ -210,11 +204,6 @@
 .rx-upload.bad .rx-bar { display: none; }
 
 /* ---------- details, sent, takes, dialog ---------- */
-.rx-details { max-width: 640px; margin: 16px auto 0; display: grid; gap: 18px; }
-.rx-steps-solo { justify-content: center; }
-.rx-details-card { padding: 28px; display: grid; gap: 16px; }
-.rx-row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-.rx-details-foot { display: flex; justify-content: flex-end; }
 .page-rx .error { margin: 0; }
 .rx-sent { max-width: 640px; margin: 40px auto 0; }
 .rx-sent-card { padding: 36px 32px; display: grid; justify-items: center; gap: 10px; text-align: center; }
@@ -253,7 +242,6 @@
   .rx-logo { font-size: 1.1rem; }
   .rx-nav { order: 3; width: 100%; }
   .rx-nav a { padding: 0 14px; }
-  .rx-who-text { display: none; }
   .rx { padding: 4px 16px 0; }
   .rx-h1 { font-size: 1.6rem; }
   .rx-title { margin-bottom: 14px; }
@@ -263,12 +251,11 @@
   .rx-preview { aspect-ratio: 3 / 4; }
   .rx-devices { grid-template-columns: minmax(0, 1fr) auto; }
   .rx-devices .field:first-child { grid-column: 1 / -1; }
-  .rx-row2 { grid-template-columns: 1fr; }
   .rx-actions { margin: 14px -16px 0; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); }
   .rx-info { flex-basis: 100%; font-size: .9rem; }
   .rx-btns { width: 100%; }
   .rx-btns .rx-btn { flex: 1 1 0; padding: 0 12px; }
-  .rx-details-card, .rx-sent-card { padding: 22px 18px; }
+  .rx-sent-card { padding: 22px 18px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .page-rx *, .page-rx *::before, .page-rx *::after { animation: none !important; transition: none !important; }

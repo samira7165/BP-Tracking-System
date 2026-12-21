@@ -4,7 +4,7 @@ import { MulterModule } from '@nestjs/platform-express';
 import { randomUUID } from 'crypto';
 import { diskStorage } from 'multer';
 import { extname } from 'path';
-import { AdminModule } from '../admin/admin.module';
+import { BpsModule } from '../bps/bps.module';
 import { AppearanceService } from '../analysis/appearance.service';
 import { AnalysisService } from '../analysis/analysis.service';
 import { UPLOADS_DIR, ensureDirs } from '../common/paths';
@@ -27,7 +27,7 @@ function extensionFor(file: Express.Multer.File): string {
 
 @Module({
   imports: [
-    AdminModule,
+    BpsModule,
     SettingsModule,
     ScriptsModule,
     MulterModule.registerAsync({

@@ -58,6 +58,7 @@ const toRow = (a: ExamAttempt): Row => ({
   course_id: a.courseId,
   course_title: a.courseTitle,
   bp_name: a.bpName,
+  bp_id: a.bpId ?? null,
   status: a.status,
   exam: JSON.stringify(a.exam),
   score: a.report?.score ?? null,
@@ -79,6 +80,7 @@ const toAttempt = (r: Row): ExamAttempt => ({
   courseId: r.course_id,
   courseTitle: r.course_title,
   bpName: r.bp_name,
+  bpId: r.bp_id ?? undefined,
   status: r.status,
   exam: JSON.parse(r.exam),
   // Only a file name: a path typed into the database must not reach outside the folder

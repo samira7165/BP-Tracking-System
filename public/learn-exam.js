@@ -32,9 +32,6 @@ function showExam() {
   $('exam-points').innerHTML = e.points.map((p) => `<li>${esc(p)}</li>`).join('');
   $('exam-points-wrap').classList.toggle('hidden', !e.points.length);
   $('exam-pass').textContent = `You pass with ${e.passMark} out of 100 or more.`;
-  try {
-    $('exam-name').value ||= localStorage.getItem('sc_speaker') || '';
-  } catch {}
   $('exam-error').classList.add('hidden');
   $('exam-result').classList.add('hidden');
   // The last exam from this device: still being checked, or its result. "Record again" starts a new one.
@@ -116,17 +113,9 @@ $('exam-retake').onclick = () => {
 };
 
 $('exam-send').onclick = () => {
-  const name = $('exam-name').value.trim();
-  if (!name) {
-    examError('Enter your name first.');
-    return $('exam-name').focus();
-  }
-  try {
-    localStorage.setItem('sc_speaker', name);
-  } catch {}
   examError('');
   const form = new FormData();
-  form.append('bpName', name);
+  form.append('bpName', me.name);
   form.append('video', examBlob, examBlob.name || 'exam.webm');
   setExamState('sending');
   const xhr = new XMLHttpRequest();

@@ -17,28 +17,33 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { Response } from 'express';
 import { AdminGuard } from '../admin/admin.guard';
+import { Bp } from '../bps/bp.types';
+import { BpGuard, CurrentBp, mayOpen } from '../bps/bp.guard';
 import { CreateRecordingDto } from './dto/create-recording.dto';
 import { RecordingsService } from './recordings.service';
 
-/** Public: brand promoters send recordings and see whether they arrived, never the result. */
+/** Signed-in brand promoters send recordings and see whether they arrived, never the result. */
 @Controller('recordings')
+@UseGuards(BpGuard)
 export class RecordingsController {
   constructor(private readonly recordings: RecordingsService) {}
 
   /**
    * Upload a video for one of the admin's scripts.
-   * multipart/form-data fields: video (file), scriptId, scriptVersion?, speaker?
+   * multipart/form-data fields: video (file), scriptId, scriptVersion?, speaker? (the account's name is used instead)
    */
   @Post()
   @UseInterceptors(FileInterceptor('video'))
-  async create(@UploadedFile() file: Express.Multer.File, @Body() dto: CreateRecordingDto) {
+  async create(@UploadedFile() file: Express.Multer.File, @Body() dto: CreateRecordingDto, @CurrentBp() bp: Bp | undefined) {
     if (!file) throw new BadRequestException('video file is required (field name: "video")');
-    return this.recordings.toPromoter(await this.recordings.create(file, dto));
+    return this.recordings.toPromoter(await this.recordings.create(file, dto, bp));
   }
 
   @Get(':id')
-  async get(@Param('id') id: string) {
-    return this.recordings.toPromoter(await this.recordings.get(id));
+  async get(@Param('id') id: string, @CurrentBp() bp: Bp | undefined) {
+    const rec = await this.recordings.get(id);
+    if (!mayOpen(bp, rec.bpId)) throw new NotFoundException(`Recording ${id} not found`);
+    return this.recordings.toPromoter(rec);
   }
 }
 

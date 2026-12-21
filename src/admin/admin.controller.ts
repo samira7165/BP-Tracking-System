@@ -13,6 +13,7 @@ import {
 import { IsString, MaxLength } from 'class-validator';
 import { CookieOptions, Request, Response } from 'express';
 import { ADMIN_COOKIE, AdminAuthService, SESSION_MS } from './admin-auth.service';
+import { testLoginAllowed } from '../common/test-login';
 import { AdminGuard } from './admin.guard';
 
 class LoginDto {
@@ -38,7 +39,8 @@ export class AdminController {
     if (!this.auth.configured) {
       throw new ServiceUnavailableException('ADMIN_PASSWORD is not set in .env');
     }
-    if (!this.auth.checkPassword(dto.password)) {
+    const test = !dto.password && testLoginAllowed(req);
+    if (!test && !this.auth.checkPassword(dto.password)) {
       await new Promise((resolve) => setTimeout(resolve, 1000)); // slows down guessing
       throw new UnauthorizedException('Wrong password');
     }

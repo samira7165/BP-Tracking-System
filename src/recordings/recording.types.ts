@@ -95,6 +95,8 @@ export interface Recording {
   title?: string;
   scriptId?: string;
   speaker?: string;
+  /** The account; empty for recordings from before there were accounts */
+  bpId?: string;
   createdAt: string;
   updatedAt: string;
   status: RecordingStatus;

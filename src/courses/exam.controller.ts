@@ -5,10 +5,10 @@ import { Response } from 'express';
 import { diskStorage } from 'multer';
 import { extname } from 'path';
 import { AdminGuard } from '../admin/admin.guard';
+import { Bp } from '../bps/bp.types';
+import { BpGuard, CurrentBp } from '../bps/bp.guard';
 import { EXAM_DIR, ensureDirs } from '../common/paths';
 import { ExamService } from './exam.service';
-
-const maxMb = Number(process.env.MAX_UPLOAD_MB) || 200;
 
 /** Exam videos go to uploads/exams, not to the lesson folder. */
 const examUpload = FileInterceptor('video', {
@@ -22,7 +22,10 @@ const examUpload = FileInterceptor('video', {
       cb(null, `${randomUUID()}${ext}`);
     },
   }),
-  limits: { fileSize: maxMb * 1024 * 1024 },
+  // A getter: read when the app starts, because .env is loaded after this file
+  get limits() {
+    return { fileSize: (Number(process.env.MAX_UPLOAD_MB) || 200) * 1024 * 1024 };
+  },
   fileFilter: (_req, file, cb) => {
     if (/^video\//.test(file.mimetype)) return cb(null, true);
     cb(new BadRequestException('Only video files can be sent: the exam checks your body language too.'), false);
@@ -35,19 +38,20 @@ const send = (res: Response, f: { path: string; mime: string }) => {
 };
 
 @Controller('courses/:courseId/exam')
+@UseGuards(BpGuard)
 export class ExamController {
   constructor(private readonly exams: ExamService) {}
 
   @Post()
   @UseInterceptors(examUpload)
-  submit(@Param('courseId') courseId: string, @UploadedFile() file: Express.Multer.File, @Body() body: { bpName?: unknown }) {
+  submit(@Param('courseId') courseId: string, @UploadedFile() file: Express.Multer.File, @Body() body: { bpName?: unknown }, @CurrentBp() bp: Bp | undefined) {
     if (!file) throw new BadRequestException('Record or choose a video first.');
-    return this.exams.create(courseId, body?.bpName, file);
+    return this.exams.create(courseId, bp?.name ?? body?.bpName, file, bp?.id);
   }
 
   @Get(':id')
-  status(@Param('courseId') courseId: string, @Param('id') id: string) {
-    return this.exams.forLearner(courseId, id);
+  status(@Param('courseId') courseId: string, @Param('id') id: string, @CurrentBp() bp: Bp | undefined) {
+    return this.exams.forLearner(courseId, id, bp);
   }
 }
 

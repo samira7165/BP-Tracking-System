@@ -44,6 +44,8 @@ export interface Attempt {
   id: string;
   courseId: string;
   bpName: string;
+  /** The account; empty for attempts from before there were accounts */
+  bpId?: string;
   score: number;
   total: number;
   percent: number;

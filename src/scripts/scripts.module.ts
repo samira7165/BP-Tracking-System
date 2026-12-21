@@ -1,11 +1,11 @@
 import { Module } from '@nestjs/common';
-import { AdminModule } from '../admin/admin.module';
+import { BpsModule } from '../bps/bps.module';
 import { AdminScriptsController, ScriptsController } from './scripts.controller';
 import { ScriptsService } from './scripts.service';
 import { ScriptsStore } from './scripts.store';
 
 @Module({
-  imports: [AdminModule],
+  imports: [BpsModule],
   controllers: [ScriptsController, AdminScriptsController],
   providers: [ScriptsStore, ScriptsService],
   exports: [ScriptsService],

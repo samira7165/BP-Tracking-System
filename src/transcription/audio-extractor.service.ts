@@ -96,6 +96,16 @@ export class AudioExtractorService {
     return out;
   }
 
+  /** Length of a video in seconds, read by copying it to nowhere: recordings from a browser do not say how long they are. */
+  async videoLength(videoPath: string): Promise<number> {
+    try {
+      return lastTimestamp(await this.run(['-i', videoPath, '-map', '0:v:0', '-c', 'copy', '-f', 'null', '-'])) ?? 0;
+    } catch (e) {
+      serverProblem(e);
+      return 0; // frames() says what is wrong with the file
+    }
+  }
+
   /** Long pauses (2 seconds or more of quiet) and how much of the time is speech. */
   speechTiming(audioPath: string, durationSec?: number): Promise<{ longPauses: number; silenceSec: number; talkRatio?: number }> {
     return new Promise((resolve) => {

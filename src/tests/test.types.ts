@@ -2,6 +2,13 @@
 
 export type QuestionType = 'mcq' | 'written' | 'video';
 
+/** What one video question is marked on. Without it (older exams) all four skills count. */
+export type VideoCheck = 'posture' | 'voice' | 'script';
+export const VIDEO_CHECKS: VideoCheck[] = ['posture', 'voice', 'script'];
+
+/** Who marks a written or video answer */
+export type Reviewer = 'ai' | 'manual';
+
 export interface TestQuestion {
   id: string;
   type: QuestionType;
@@ -20,6 +27,9 @@ export interface TestQuestion {
   /** video: brand words that should be used, and words that must not be */
   keywords?: string[];
   bannedWords?: string[];
+  videoCheck?: VideoCheck;
+  /** written and video; the AI when left out */
+  review?: Reviewer;
 }
 
 /** none: BP only sees "submitted"; score: total and pass; full: also marks and feedback per question */
@@ -34,6 +44,12 @@ export interface Test {
   /** 0 = no limit */
   maxAttempts: number;
   courseId?: string;
+  /** The lesson of courseId this is the test of. Shown there, not in the list of exams. */
+  lessonId?: string;
+  /** The reference script brand promoters may read, typed or taken from a Word or text file */
+  studyText?: string;
+  /** The same as a PDF */
+  studyFile?: { file: string; name: string };
   showResults: ShowResults;
   questions: TestQuestion[];
   createdAt: string;
@@ -45,14 +61,16 @@ export type AnswerStatus = 'pending' | 'queued' | 'processing' | 'done' | 'needs
 
 export type Rating = 'good' | 'fair' | 'poor';
 
+export type Skill = 'accuracy' | 'vocabulary' | 'talkingStyle' | 'presentation';
+
 /** What the AI (and the code) found for one written or video answer. */
 export interface Evaluation {
   rubricVersion: string;
   model: string;
   /** 0-100 for the answer as a whole */
   percent: number;
-  /** video only: 0-100 per skill */
-  skills?: { accuracy: number; vocabulary: number; talkingStyle: number; presentation: number };
+  /** video only: 0-100 per skill. A posture, voice or script question only has the skills it checks. */
+  skills?: Partial<Record<Skill, number>>;
   keyPoints?: { point: string; covered: boolean; note?: string }[];
   wrongClaims?: string[];
   /** Measured by code */
@@ -105,6 +123,8 @@ export interface TestSubmission {
   testId: string;
   testTitle: string;
   bpName: string;
+  /** The account; empty for attempts from before there were accounts */
+  bpId?: string;
   division: string;
   district: string;
   attemptNo: number;

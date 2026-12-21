@@ -105,8 +105,9 @@ export class DashboardService {
     // Average skills per division, and the weakest one
     const SKILLS = ['accuracy', 'vocabulary', 'talkingStyle', 'presentation'] as const;
     const divisions = skills.map((r: Row) => {
-      const values = Object.fromEntries(SKILLS.map((k) => [k, round(Number(r[k]))])) as Record<(typeof SKILLS)[number], number>;
-      const weakest = SKILLS.reduce((a, b) => (values[b] < values[a] ? b : a));
+      // A skill nobody was marked on yet is left out
+      const values = Object.fromEntries(SKILLS.filter((k) => r[k] !== null).map((k) => [k, round(Number(r[k]))])) as Partial<Record<(typeof SKILLS)[number], number>>;
+      const weakest = SKILLS.filter((k) => values[k] !== undefined).reduce((a, b) => (values[b]! < values[a]! ? b : a));
       const ds = done.filter((d) => d.division === r.division);
       return { division: r.division as string, answers: Number(r.answers), ...values, weakest, averagePercent: ds.length ? round(avg(ds.map((d) => d.percent))!) : undefined };
     });

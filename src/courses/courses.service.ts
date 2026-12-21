@@ -203,7 +203,7 @@ export class CoursesService {
   }
 
   /** Marks a quiz on the server, saves the result and says which answers were right. */
-  async submit(id: string, bpName: unknown, answers: unknown) {
+  async submit(id: string, bpName: unknown, answers: unknown, bpId?: string) {
     const c = await this.get(id);
     if (!c.active) throw new NotFoundException('This course is not available.');
     if (!c.quiz.length) throw new BadRequestException('This course has no quiz.');
@@ -220,6 +220,7 @@ export class CoursesService {
       id: randomUUID(),
       courseId: c.id,
       bpName: name,
+      bpId,
       score,
       total: c.quiz.length,
       percent,

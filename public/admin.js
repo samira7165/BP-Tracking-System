@@ -103,9 +103,14 @@ function route() {
     courseDirty = false;
   }
   // Same for an exam (testDirty is in admin-tests.js)
-  if (typeof testDirty !== 'undefined' && testDirty && location.hash !== lastHash && /^#tests\/[^/]+$/.test(lastHash)) {
+  if (typeof testDirty !== 'undefined' && testDirty && location.hash !== lastHash && /^#tests\/./.test(lastHash)) {
     if (!confirm('This exam has unsaved changes. Leave without saving?')) return history.replaceState(null, '', lastHash);
     testDirty = false;
+  }
+  // And an event (eventDirty is in admin-events.js)
+  if (typeof eventDirty !== 'undefined' && eventDirty && location.hash !== lastHash && /^#events\/./.test(lastHash)) {
+    if (!confirm('This event has unsaved changes. Leave without saving?')) return history.replaceState(null, '', lastHash);
+    eventDirty = false;
   }
   lastHash = location.hash;
   const [section, id, sub, subId] = location.hash.slice(1).split('/');
@@ -120,13 +125,21 @@ function route() {
                 ? 'submission'
                 : section === 'review'
                   ? 'review'
-                  : 'scripts';
-  for (const v of ['scripts', 'recordings', 'recording', 'courses', 'course', 'exam', 'settings', 'stats', 'tests', 'test', 'submission', 'review']) $('view-' + v).classList.toggle('hidden', v !== view);
+                  : section === 'promoters'
+                    ? 'promoters'
+                    : section === 'events'
+                      ? id ? 'event' : 'events'
+                      : 'scripts';
+  for (const v of ['scripts', 'recordings', 'recording', 'courses', 'course', 'exam', 'settings', 'stats', 'tests', 'test', 'submission', 'review', 'promoters', 'events', 'event']) $('view-' + v).classList.toggle('hidden', v !== view);
   if (view === 'courses') showCourses();
   if (view === 'course') openCourse(id);
   if (view === 'exam') openExam(id, subId);
   else clearTimeout(examReportPoll);
   routeTests(view, id);
+  if (view === 'events') showEvents();
+  if (view === 'event') openEvent(id);
+  if (view === 'promoters') showPromoters();
+  else loadBps().catch(() => undefined); // the number waiting for approval
   document.querySelectorAll('.side nav a').forEach((a) => {
     if (view === a.dataset.view || view + 's' === a.dataset.view || (view === 'exam' && a.dataset.view === 'courses') || (view === 'submission' && a.dataset.view === 'tests')) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
@@ -143,7 +156,7 @@ function route() {
 window.addEventListener('hashchange', route);
 
 $('btn-copy').onclick = async () => {
-  const link = location.origin + '/';
+  const link = location.origin + '/login';
   try {
     await navigator.clipboard.writeText(link);
     toast('Link copied');

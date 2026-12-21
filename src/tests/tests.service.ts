@@ -1,15 +1,19 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'crypto';
-import { unlink } from 'fs/promises';
+import { unlink, writeFile } from 'fs/promises';
 import { basename, join } from 'path';
-import { ANSWER_DIR } from '../common/paths';
+import { ANSWER_DIR, STUDY_DIR } from '../common/paths';
+import { Bp } from '../bps/bp.types';
 import { FRAME_COUNT, GradingService, framePath } from './grading.service';
+import { readSource } from '../common/read-source';
 import { isDistrictOf } from './regions';
-import { QuestionType, ShowResults, Test, TestAnswer, TestQuestion, TestSubmission } from './test.types';
+import { QuestionType, ShowResults, Test, TestAnswer, TestQuestion, TestSubmission, VIDEO_CHECKS, VideoCheck } from './test.types';
 import { TestsStore } from './tests.store';
 
 const MAX_QUESTIONS = 50;
 const MAX_TEXT = 20000;
+/** The script brand promoters read */
+const MAX_STUDY = 50000;
 
 const str = (v: unknown, max: number, field: string, required = false) => {
   const s = typeof v === 'string' ? v.trim() : '';
@@ -43,8 +47,11 @@ export class TestsService {
 
   // ---------- admin: exams ----------
   async listTests() {
-    const [tests, counts] = await Promise.all([this.store.listTests(), this.store.attemptCounts()]);
-    return tests.map((t) => ({ ...summary(t), attempts: counts.get(t.id) ?? 0 }));
+    const [tests, counts, courses] = await Promise.all([this.store.listTests(), this.store.attemptCounts(), this.store.courseOutlines()]);
+    return tests.map((t) => {
+      const course = courses.get(t.courseId ?? '');
+      return { ...summary(t), attempts: counts.get(t.id) ?? 0, courseTitle: course?.title, lessonTitle: course?.lessons.find((l) => l.id === t.lessonId)?.title };
+    });
   }
 
   async getTest(id: string) {
@@ -56,6 +63,12 @@ export class TestsService {
   async saveTest(id: string | undefined, body: Record<string, unknown>) {
     const existing = id ? await this.getTest(id) : undefined;
     const now = new Date().toISOString();
+    const studyText = body.studyText === undefined ? existing?.studyText : str(body.studyText, MAX_STUDY, 'Reference script');
+    const lessonId = typeof body.lessonId === 'string' && body.lessonId ? body.lessonId : undefined;
+    // A lesson deleted later must not stop the admin from saving its test
+    if (lessonId && lessonId !== existing?.lessonId && !(await this.store.courseOutlines()).get(String(body.courseId))?.lessons.some((l) => l.id === lessonId)) {
+      throw new BadRequestException('Save the course first: this lesson does not exist yet.');
+    }
     const test: Test = {
       id: existing?.id ?? randomUUID(),
       title: str(body.title, 200, 'Title', true),
@@ -64,8 +77,11 @@ export class TestsService {
       passMark: int(body.passMark, 0, 100, 'Pass mark', 60),
       maxAttempts: int(body.maxAttempts, 0, 100, 'Attempts allowed', 0),
       courseId: typeof body.courseId === 'string' && body.courseId ? body.courseId : undefined,
+      lessonId,
+      studyText,
+      studyFile: existing?.studyFile, // only changed by the upload
       showResults: (['none', 'score', 'full'] as ShowResults[]).includes(body.showResults as ShowResults) ? (body.showResults as ShowResults) : 'full',
-      questions: validateQuestions(body.questions),
+      questions: validateQuestions(body.questions, !!studyText),
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
     };
@@ -80,26 +96,97 @@ export class TestsService {
   }
 
   async removeTest(id: string) {
-    await this.getTest(id);
+    const test = await this.getTest(id);
     const files = await this.store.videoFilesOfTest(id);
     await this.store.removeTest(id); // attempts and answers go with it
     for (const f of files) await removeAnswerFiles(f.id, f.file, this.grading);
+    if (test.studyFile) await removeStudy(test.studyFile.file);
+  }
+
+  /** The reference script brand promoters read. Word and text files become text (easy to read on a phone); a PDF is kept as it is. */
+  async setStudyFile(id: string, file: Express.Multer.File) {
+    const test = await this.getTest(id);
+    const source = readSource(file, 10);
+    if (source.kind === 'pdf') {
+      const name = `${randomUUID()}.pdf`;
+      await writeFile(join(STUDY_DIR, name), file.buffer);
+      const old = test.studyFile;
+      // Multer reads file names as latin1; browsers send them as UTF-8
+      test.studyFile = { file: name, name: Buffer.from(file.originalname || 'Script.pdf', 'latin1').toString('utf8').slice(0, 200) };
+      await this.store.saveTest(test, false);
+      if (old) await removeStudy(old.file);
+    } else {
+      if (source.cut || source.text.length > MAX_STUDY) throw new BadRequestException(`This script is too long. The limit is ${MAX_STUDY} characters. Upload it as a PDF instead.`);
+      test.studyText = source.text.trim();
+      await this.store.saveTest(test, false);
+    }
+    return test;
+  }
+
+  async removeStudyFile(id: string) {
+    const test = await this.getTest(id);
+    const old = test.studyFile;
+    test.studyFile = undefined;
+    await this.store.saveTest(test, false);
+    if (old) await removeStudy(old.file);
+    return test;
+  }
+
+  async studyFilePath(id: string, onlyOpen: boolean) {
+    const test = onlyOpen ? await this.openTest(id) : await this.getTest(id);
+    if (!test.studyFile) throw new NotFoundException('This test has no script file.');
+    return { path: join(STUDY_DIR, test.studyFile.file), mime: 'application/pdf' };
   }
 
   // ---------- brand promoters ----------
-  async activeTests() {
-    return (await this.store.listTests(true)).map(summary);
+  /** The open exams; or, with a course, the open tests of its lessons and how this BP did in them. */
+  async activeTests(courseId?: string, bp?: Bp) {
+    const tests = await this.store.listTests(true);
+    if (!courseId) return tests.filter((t) => !t.lessonId).map(summary);
+    const [courses, attempts] = await Promise.all([this.store.courseOutlines(), this.store.attemptsOfBp(bp?.id ?? '')]);
+    const course = courses.get(courseId);
+    if (!course?.active) return [];
+    return tests
+      .filter((t) => t.courseId === courseId && course.lessons.some((l) => l.id === t.lessonId))
+      .map((t) => {
+        const own = attempts.filter((a) => a.testId === t.id);
+        const last = own.at(-1);
+        // The score is only told when the exam shows it
+        const scores = t.showResults === 'none' ? [] : own.filter((a) => a.status === 'done');
+        return {
+          ...summary(t),
+          mine: { attempts: own.length, lastId: last?.id, lastStatus: last?.status, best: scores.length ? Math.max(...scores.map((a) => a.percent ?? 0)) : undefined, passed: scores.some((a) => a.passed) },
+        };
+      });
   }
 
-  /** Starts an attempt, or goes on with the one that was not sent yet. */
-  async start(testId: string, body: Record<string, unknown>) {
-    const test = await this.store.getTest(testId);
-    if (!test?.active) throw new NotFoundException('This exam is not open (any more).');
-    const bpName = str(body.bpName, 80, 'Your name', true).replace(/\s+/g, ' ');
-    const division = str(body.division, 40, 'Division', true);
-    const district = str(body.district, 40, 'District', true);
+  /** One exam before it is started, with the script to read. */
+  async forStart(id: string) {
+    const test = await this.openTest(id);
+    return { ...summary(test), script: studyFor(test) };
+  }
+
+  /** Open to brand promoters: turned on and, for a lesson's test, still part of a shown course. */
+  private async openTest(id: string): Promise<Test> {
+    const test = await this.store.getTest(id);
+    let open = !!test?.active;
+    if (test?.active && test.lessonId) {
+      const course = (await this.store.courseOutlines()).get(test.courseId ?? '');
+      open = !!course?.active && course.lessons.some((l) => l.id === test.lessonId);
+    }
+    if (!test || !open) throw new NotFoundException('This exam is not open (any more).');
+    return test;
+  }
+
+  /** Starts an attempt, or goes on with the one that was not sent yet. Without an account (admin preview) the name comes from the body. */
+  async start(testId: string, body: Record<string, unknown>, bp?: Bp) {
+    const test = await this.openTest(testId);
+    const from = bp ? { bpName: bp.name, division: bp.division, district: bp.district } : body;
+    const bpName = str(from.bpName, 80, 'Your name', true).replace(/\s+/g, ' ');
+    const division = str(from.division, 40, 'Division', true);
+    const district = str(from.district, 40, 'District', true);
     if (!isDistrictOf(division, district)) throw new BadRequestException('Choose your division and district from the lists.');
-    const bpKey = `${bpName.toLowerCase()}|${district.toLowerCase()}`.slice(0, 100);
+    const bpKey = bp ? `bp:${bp.id}` : `${bpName.toLowerCase()}|${district.toLowerCase()}`.slice(0, 100);
     const attempts = await this.store.attemptsOf(testId, bpKey);
     const open = attempts.find((a) => a.status === 'in_progress');
     if (open) return this.forLearner(open.id);
@@ -112,6 +199,7 @@ export class TestsService {
       testId,
       testTitle: test.title,
       bpName,
+      bpId: bp?.id,
       division,
       district,
       attemptNo: (attempts.at(-1)?.attemptNo ?? 0) + 1,
@@ -119,7 +207,8 @@ export class TestsService {
       passMark: test.passMark,
       totalMarks: 0,
       maxMarks: test.questions.reduce((n, q) => n + q.marks, 0),
-      questions: test.questions,
+      // A script question without its own reference is marked against the script the BP reads
+      questions: test.questions.map((q) => (q.videoCheck === 'script' && !q.referenceScript && test.studyText ? { ...q, referenceScript: test.studyText } : q)),
       createdAt: now,
     };
     const answers: TestAnswer[] = test.questions.map((q) => ({ id: randomUUID(), submissionId: sub.id, questionId: q.id, type: q.type, maxMarks: q.marks, status: 'pending', jobAttempts: 0 }));
@@ -174,12 +263,18 @@ export class TestsService {
     const sub = await this.openSubmission(id);
     const answers = await this.store.answersOf(id);
     const toGrade: string[] = [];
+    let manual = 0;
     for (const a of answers) {
       const q = sub.questions.find((x) => x.id === a.questionId);
       if (!q) continue;
       if (q.type === 'mcq') {
         await this.store.updateAnswer(a.id, { status: 'done', marks: a.choice !== undefined && a.choice === q.correct ? a.maxMarks : 0 });
       } else if ((q.type === 'written' && a.text?.trim()) || (q.type === 'video' && a.video)) {
+        if (q.review === 'manual') {
+          manual++;
+          await this.store.updateAnswer(a.id, { status: 'needs_review' }); // straight to the Review page, no AI
+          continue;
+        }
         await this.store.updateAnswer(a.id, { status: 'queued', queuedAt: new Date(), jobAttempts: 0 });
         toGrade.push(a.id);
       } else {
@@ -189,7 +284,7 @@ export class TestsService {
     await this.store.setSubmissionStatus(id, 'grading', true);
     await this.store.recomputeTotals(id);
     for (const answerId of toGrade) this.grading.queue(answerId);
-    this.logger.log(`${sub.bpName} sent "${sub.testTitle}": ${toGrade.length} answer(s) for the AI`);
+    this.logger.log(`${sub.bpName} sent "${sub.testTitle}": ${toGrade.length} answer(s) for the AI, ${manual} for a trainer`);
     return this.forLearner(id);
   }
 
@@ -215,12 +310,14 @@ export class TestsService {
       status: sub.status,
       createdAt: sub.createdAt,
       submittedAt: sub.submittedAt,
+      courseId: test?.lessonId ? test.courseId : undefined,
+      lessonId: test?.lessonId,
     };
     const questions = sub.questions.map((q) => {
       const a = byQuestion.get(q.id);
-      return { id: q.id, type: q.type, prompt: q.prompt, marks: q.marks, options: q.type === 'mcq' ? q.options : undefined, choice: a?.choice, text: a?.text, hasVideo: !!a?.video };
+      return { id: q.id, type: q.type, prompt: q.prompt, marks: q.marks, videoCheck: q.videoCheck, options: q.type === 'mcq' ? q.options : undefined, choice: a?.choice, text: a?.text, hasVideo: !!a?.video };
     });
-    if (sub.status === 'in_progress') return { ...base, questions };
+    if (sub.status === 'in_progress') return { ...base, questions, script: test && studyFor(test) };
     if (sub.status === 'grading') {
       const waiting = answers.map((a) => this.grading.position(a.id)?.ahead).filter((n): n is number => n !== undefined && n !== null);
       return { ...base, questions, queue: waiting.length ? Math.min(...waiting) : undefined };
@@ -234,11 +331,13 @@ export class TestsService {
       questions: questions.map((q) => {
         const a = byQuestion.get(q.id);
         const e = a?.evaluation;
+        const manual = sub.questions.find((x) => x.id === q.id)?.review === 'manual';
         return {
           ...q,
           awarded: a ? (a.override?.marks ?? a.marks ?? 0) : 0,
           correct: q.type === 'mcq' ? a?.choice !== undefined && a.marks === a.maxMarks : undefined,
-          feedback: e?.studentFeedback,
+          // A trainer who marks by hand writes to the BP; the reason for changing AI marks stays with the admin
+          feedback: manual && a?.override ? a.override.reason || undefined : e?.studentFeedback,
           skills: e?.skills,
           keyPoints: e?.keyPoints?.map(({ point, covered }) => ({ point, covered })),
           metrics: e?.metrics && { wordsPerMinute: e.metrics.wordsPerMinute, fillerCount: e.metrics.fillerCount, longPauses: e.metrics.longPauses },
@@ -299,7 +398,8 @@ export class TestsService {
     const marks = Number(body.marks);
     if (!Number.isFinite(marks) || marks < 0 || marks > a.maxMarks) throw new BadRequestException(`Marks must be from 0 to ${a.maxMarks}.`);
     const by = str(body.by, 80, 'Your name', true);
-    const reason = str(body.reason, 1000, 'Reason', true);
+    const question = (await this.store.getSubmission(a.submissionId))?.questions.find((q) => q.id === a.questionId);
+    const reason = str(body.reason, 1000, 'Reason', question?.review !== 'manual');
     await this.store.updateAnswer(id, { override: { marks: Math.round(marks * 100) / 100, by, reason, at: new Date().toISOString() } });
     await this.store.recomputeTotals(a.submissionId);
     return this.getSubmission(a.submissionId);
@@ -328,6 +428,11 @@ export class TestsService {
   }
 }
 
+/** The script to read, as a brand promoter gets it. */
+const studyFor = (t: Test) => (t.studyText || t.studyFile ? { text: t.studyText, fileName: t.studyFile?.name, fileUrl: t.studyFile && `/api/tests/${t.id}/script-file` } : undefined);
+
+const removeStudy = (file: string) => unlink(join(STUDY_DIR, basename(file))).catch(() => undefined);
+
 function summary(t: Test) {
   const types = { mcq: 0, written: 0, video: 0 };
   for (const q of t.questions) types[q.type]++;
@@ -340,6 +445,8 @@ function summary(t: Test) {
     maxAttempts: t.maxAttempts,
     showResults: t.showResults,
     courseId: t.courseId,
+    lessonId: t.lessonId,
+    hasScript: !!(t.studyText || t.studyFile),
     questionCount: t.questions.length,
     totalMarks: t.questions.reduce((n, q) => n + q.marks, 0),
     types,
@@ -347,7 +454,8 @@ function summary(t: Test) {
   };
 }
 
-export function validateQuestions(v: unknown): TestQuestion[] {
+/** `hasScript`: the test has a script to read, which script questions can be marked against. */
+export function validateQuestions(v: unknown, hasScript = false): TestQuestion[] {
   if (v === undefined) return [];
   if (!Array.isArray(v)) throw new BadRequestException('Questions must be a list.');
   if (v.length > MAX_QUESTIONS) throw new BadRequestException(`An exam can have at most ${MAX_QUESTIONS} questions.`);
@@ -373,7 +481,14 @@ export function validateQuestions(v: unknown): TestQuestion[] {
         q.keywords = list(raw.keywords, `${n}: keywords`);
         q.bannedWords = list(raw.bannedWords, `${n}: banned words`);
       }
-      if (!q.keyPoints.length && !(q.modelAnswer || q.referenceScript)) throw new BadRequestException(`${n}: add a ${type === 'written' ? 'model answer' : 'reference script'} or key points, so the AI knows what a good answer is.`);
+      if (type === 'video' && raw.videoCheck) {
+        if (!VIDEO_CHECKS.includes(raw.videoCheck as VideoCheck)) throw new BadRequestException(`${n}: choose posture, voice or script.`);
+        q.videoCheck = raw.videoCheck as VideoCheck;
+      }
+      if (raw.review !== undefined && !['ai', 'manual'].includes(raw.review as string)) throw new BadRequestException(`${n}: choose AI or manual review.`);
+      if (raw.review === 'manual') q.review = 'manual';
+      const needsReference = q.review !== 'manual' && q.videoCheck !== 'posture' && q.videoCheck !== 'voice' && !(q.videoCheck === 'script' && hasScript);
+      if (needsReference && !q.keyPoints.length && !(q.modelAnswer || q.referenceScript)) throw new BadRequestException(`${n}: add a ${type === 'written' ? 'model answer' : 'reference script'} or key points, so the AI knows what a good answer is.`);
     }
     return q;
   });

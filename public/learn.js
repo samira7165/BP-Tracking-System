@@ -1,8 +1,9 @@
 // Learn page: brand promoters read lessons, watch videos and take a quiz.
-// Progress is remembered on this device. Helpers ($, esc) come from report.js.
+// Progress is remembered on this device. Helpers ($, esc) come from report.js, the account from bp.js.
 const COURSES = '/api/courses';
 let course = null; // the open course
 let quizAnswers = [];
+let me = null; // the signed-in brand promoter
 
 // ---------- progress on this device ----------
 function loadProgress() {
@@ -30,6 +31,7 @@ function updateCourseProgress(id, change) {
 // ---------- loading ----------
 async function getJson(url, options) {
   const res = await fetch(url, options);
+  if (res.status === 401) goSignIn();
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(errorText(body, 'Something went wrong. Try again.'));
   return body;
@@ -46,7 +48,13 @@ async function route() {
   const [courseId, part] = location.hash.slice(1).split('/');
   if (!courseId) return showList();
   try {
-    if (course?.id !== courseId) course = await getJson(`${COURSES}/${encodeURIComponent(courseId)}`);
+    if (course?.id !== courseId) {
+      const id = encodeURIComponent(courseId);
+      // The tests are extra: lessons can be read without them
+      const [c, tests] = await Promise.all([getJson(`${COURSES}/${id}`), getJson(`/api/tests?courseId=${id}`).catch(() => [])]);
+      course = c;
+      course.tests = tests;
+    }
   } catch (e) {
     course = null;
     showList();
@@ -54,7 +62,7 @@ async function route() {
   }
   showCourse(part);
 }
-window.addEventListener('hashchange', route);
+window.addEventListener('hashchange', () => me && route());
 
 async function showList() {
   $('view-course').classList.add('hidden');
@@ -112,10 +120,13 @@ function renderNav(active) {
   const done = course.lessons.filter((l) => p.done.includes(l.id)).length;
   $('course-bar').style.width = total ? `${(done / total) * 100}%` : '0';
   $('course-progress').textContent = total ? `${done} of ${total} lessons done${p.passed ? ' · quiz passed' : ''}` : '';
+  const tests = (id) => course.tests.filter((t) => t.lessonId === id);
+  /** " · test passed" next to a lesson that has one */
+  const testNote = (id) => (tests(id).length ? `<small class="lesson-test-note">${tests(id).every((t) => t.mine.passed) ? 'Test passed ✓' : 'Has a test'}</small>` : '');
   const item = (href, label, state, current) =>
     `<li class="${state}${current ? ' current' : ''}"><a href="${href}"${current ? ' aria-current="step"' : ''}><span class="dot" aria-hidden="true"></span>${label}</a></li>`;
   $('lesson-nav').innerHTML =
-    course.lessons.map((l, i) => item(`#${course.id}/${l.id}`, `${i + 1}. ${esc(l.title)}`, p.done.includes(l.id) ? 'done' : '', l.id === active)).join('') +
+    course.lessons.map((l, i) => item(`#${course.id}/${l.id}`, `<span>${i + 1}. ${esc(l.title)}${testNote(l.id)}</span>`, p.done.includes(l.id) ? 'done' : '', l.id === active)).join('') +
     (course.quiz.length ? item(`#${course.id}/quiz`, 'Quiz', p.passed ? 'done' : '', active === 'quiz') : '') +
     (course.exam ? item(`#${course.id}/exam`, 'Spoken exam', p.examPassed ? 'done' : '', active === 'exam') : '');
 }
@@ -160,6 +171,7 @@ function showLesson(index) {
       ? `<div class="yt"><iframe src="https://www.youtube-nocookie.com/embed/${esc(lesson.youtubeId)}" title="${esc(lesson.title)}" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen loading="lazy"></iframe></div>`
       : '';
   $('lesson-body').innerHTML = renderBody(lesson.body || '');
+  $('lesson-tests').innerHTML = course.tests.filter((t) => t.lessonId === lesson.id).map(lessonTest).join('');
   const last = index === course.lessons.length - 1;
   $('btn-prev').disabled = index === 0;
   $('btn-next').textContent = last ? (course.quiz.length ? 'Done, go to the quiz' : course.exam ? 'Done, go to the exam' : 'Finish course') : 'Done, next lesson';
@@ -174,6 +186,31 @@ function showLesson(index) {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
+/** The card of a lesson's test: what it is, how it went, and the button to it. */
+function lessonTest(t) {
+  const m = t.mine;
+  const left = t.maxAttempts ? t.maxAttempts - m.attempts : Infinity;
+  const open = m.lastStatus === 'in_progress';
+  const waiting = ['grading', 'needs_review'].includes(m.lastStatus);
+  const state = open
+    ? 'You started this test. Your answers are saved.'
+    : waiting
+      ? 'Sent. Your answers are being checked.'
+      : m.best !== undefined
+        ? `${m.passed ? '✓ Passed' : 'Not passed yet'}. Your best score is ${Math.round(m.best)}%.`
+        : m.attempts
+          ? 'Sent.'
+          : '';
+  const again = left > 0 ? `<a class="btn ${m.passed ? '' : 'btn-ink'}" href="/exams#${esc(t.id)}">${open ? 'Go on with the test' : m.attempts ? 'Take it again' : 'Take the test'}</a>` : '';
+  const last = m.lastId && !open ? `<a class="btn" href="/exams#attempt/${esc(m.lastId)}">See my result</a>` : '';
+  return `<section class="lesson-test">
+    <h3>${esc(t.title)}</h3>
+    <p>${t.questionCount} question${t.questionCount === 1 ? '' : 's'}, pass mark ${t.passMark}%${t.hasScript ? '. Read the script before you start' : ''}${t.maxAttempts ? `. ${left > 0 ? `${left} of ${t.maxAttempts} attempts left` : 'No attempts left'}` : ''}.</p>
+    ${state ? `<p class="lesson-test-state ${m.passed ? 'ok' : ''}">${state}</p>` : ''}
+    <div class="lesson-test-foot">${open || !waiting ? again : ''}${last}</div>
+  </section>`;
+}
+
 // ---------- quiz ----------
 function showQuiz() {
   $('quiz').classList.remove('hidden');
@@ -181,9 +218,6 @@ function showQuiz() {
   $('quiz-form').classList.remove('hidden');
   $('quiz-error').classList.add('hidden');
   $('quiz-intro').textContent = `${course.quiz.length} question${course.quiz.length === 1 ? '' : 's'}. You pass with ${course.passMark}% or more. You can try again as often as you like.`;
-  try {
-    $('bp-name').value ||= localStorage.getItem('sc_speaker') || '';
-  } catch {}
   quizAnswers = course.quiz.map(() => null);
   $('questions').innerHTML = course.quiz
     .map(
@@ -207,23 +241,18 @@ function showQuiz() {
 $('quiz-form').onsubmit = async (e) => {
   e.preventDefault();
   const missing = quizAnswers.findIndex((a) => a === null);
-  const name = $('bp-name').value.trim();
   const fail = (message, el) => {
     $('quiz-error').textContent = message;
     $('quiz-error').classList.remove('hidden');
     el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   };
-  if (!name) return fail('Enter your name first.', $('bp-name'));
   if (missing >= 0) return fail(`Answer question ${missing + 1} too.`, $('questions').children[missing]);
   $('btn-submit-quiz').disabled = true;
-  try {
-    localStorage.setItem('sc_speaker', name);
-  } catch {}
   try {
     const r = await getJson(`${COURSES}/${course.id}/attempts`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ bpName: name, answers: quizAnswers }),
+      body: JSON.stringify({ bpName: me.name, answers: quizAnswers }),
     });
     updateCourseProgress(course.id, (p) => ({ passed: p.passed || r.passed, best: Math.max(p.best ?? 0, r.percent) }));
     showResult(r);
@@ -260,4 +289,7 @@ function showResult(r) {
 }
 window.showQuiz = showQuiz;
 
-route();
+bpReady.then((bp) => {
+  me = bp;
+  route();
+});

@@ -6,10 +6,13 @@ import { diskStorage, memoryStorage } from 'multer';
 import { unlink } from 'fs/promises';
 import { extname } from 'path';
 import { AdminGuard } from '../admin/admin.guard';
+import { Bp } from '../bps/bp.types';
+import { BpGuard, CurrentBp } from '../bps/bp.guard';
 import { ANSWER_DIR, ensureDirs } from '../common/paths';
 import { DashboardService } from './dashboard.service';
 import { QuestionGeneratorService } from './question-generator.service';
 import { DIVISIONS } from './regions';
+import { OwnSubmissionGuard } from './own-submission.guard';
 import { TestsService } from './tests.service';
 
 /** Read when a request comes in, so a value from .env is used (it is loaded after this file). */
@@ -47,7 +50,7 @@ const send = (res: Response, f: { path: string; mime: string }) => {
   res.sendFile(f.path, (e) => e && !res.headersSent && res.sendStatus(404));
 };
 
-/** Divisions and districts, for the lists on the exam page. */
+/** Divisions and districts, for the lists on the sign-up page (open to everyone). */
 @Controller('regions')
 export class RegionsController {
   @Get()
@@ -57,21 +60,34 @@ export class RegionsController {
 }
 
 @Controller('tests')
+@UseGuards(BpGuard)
 export class TestsController {
   constructor(private readonly tests: TestsService) {}
 
   @Get()
-  list() {
-    return this.tests.activeTests();
+  list(@CurrentBp() bp: Bp | undefined, @Query('courseId') courseId?: string) {
+    return this.tests.activeTests(typeof courseId === 'string' ? courseId : undefined, bp);
+  }
+
+  @Get(':id')
+  get(@Param('id') id: string) {
+    return this.tests.forStart(id);
+  }
+
+  /** The reference script as a PDF, to read. */
+  @Get(':id/script-file')
+  async scriptFile(@Param('id') id: string, @Res() res: Response) {
+    send(res, await this.tests.studyFilePath(id, true));
   }
 
   @Post(':id/start')
-  start(@Param('id') id: string, @Body() body: Record<string, unknown>) {
-    return this.tests.start(id, body ?? {});
+  start(@Param('id') id: string, @Body() body: Record<string, unknown>, @CurrentBp() bp: Bp | undefined) {
+    return this.tests.start(id, body ?? {}, bp);
   }
 }
 
 @Controller('test-submissions')
+@UseGuards(BpGuard, OwnSubmissionGuard)
 export class TestSubmissionsController {
   constructor(private readonly tests: TestsService) {}
 
@@ -149,6 +165,25 @@ export class AdminTestsController {
   @HttpCode(204)
   async remove(@Param('id') id: string) {
     await this.tests.removeTest(id);
+  }
+
+  /** The reference script brand promoters read for this test. */
+  @Post('tests/:id/script-file')
+  @HttpCode(200)
+  @UseInterceptors(sourceUpload)
+  setScriptFile(@Param('id') id: string, @UploadedFile() file: Express.Multer.File) {
+    if (!file) throw new BadRequestException('Choose a PDF, Word (.docx) or text file first.');
+    return this.tests.setStudyFile(id, file);
+  }
+
+  @Delete('tests/:id/script-file')
+  removeScriptFile(@Param('id') id: string) {
+    return this.tests.removeStudyFile(id);
+  }
+
+  @Get('tests/:id/script-file')
+  async scriptFile(@Param('id') id: string, @Res() res: Response) {
+    send(res, await this.tests.studyFilePath(id, false));
   }
 
   @Get('test-submissions')

@@ -13,9 +13,61 @@ export const ADDED_COLUMNS: [string, string, string][] = [
   ['recordings', 'keywords_total', "TINYINT UNSIGNED NULL AFTER keywords_said"],
   ['recordings', 'media', "VARCHAR(10) NOT NULL DEFAULT 'video' COMMENT 'video or audio, copied from the script' AFTER script_keywords"],
   ['courses', 'exam', "LONGTEXT NULL COMMENT 'Spoken exam settings, JSON' AFTER quiz"],
+  // Whose it is; empty for everything sent before there were accounts
+  ['recordings', 'bp_id', "CHAR(36) NULL COMMENT 'Account of the brand promoter' AFTER bp_name"],
+  ['course_attempts', 'bp_id', "CHAR(36) NULL COMMENT 'Account of the brand promoter' AFTER bp_name"],
+  ['exam_attempts', 'bp_id', "CHAR(36) NULL COMMENT 'Account of the brand promoter' AFTER bp_name"],
+  // An exam that belongs to one lesson of a course is that lesson's test
+  ['tests', 'lesson_id', "VARCHAR(64) NULL COMMENT 'Lesson of course_id this is the test of' AFTER course_id"],
+  ['tests', 'study_text', "MEDIUMTEXT NULL COMMENT 'Reference script brand promoters read before and during the test' AFTER questions"],
+  ['tests', 'study_file', "VARCHAR(255) NULL COMMENT 'The same as a PDF, in uploads/study' AFTER study_text"],
+  ['tests', 'study_file_name', "VARCHAR(255) NULL COMMENT 'Its original name' AFTER study_file"],
+  ['test_submissions', 'bp_id', "CHAR(36) NULL COMMENT 'Account of the brand promoter' AFTER bp_name"],
 ];
 
 export const TABLES = [
+  `CREATE TABLE IF NOT EXISTS bps (
+    id CHAR(36) NOT NULL PRIMARY KEY,
+    name VARCHAR(80) NOT NULL COMMENT 'Brand promoter',
+    phone VARCHAR(20) NOT NULL COMMENT 'Used to sign in, e.g. 01712345678',
+    password_hash VARCHAR(200) NOT NULL COMMENT 'scrypt, salt:key',
+    division VARCHAR(40) NOT NULL,
+    district VARCHAR(40) NOT NULL,
+    status VARCHAR(10) NOT NULL DEFAULT 'pending' COMMENT 'pending, approved or blocked',
+    last_login_at TIMESTAMP(3) NULL DEFAULT NULL,
+    created_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    UNIQUE KEY uq_phone (phone)
+  ) ${OPTIONS}`,
+
+  `CREATE TABLE IF NOT EXISTS events (
+    id CHAR(36) NOT NULL PRIMARY KEY,
+    title VARCHAR(200) NOT NULL,
+    place VARCHAR(300) NOT NULL DEFAULT '',
+    description TEXT NULL,
+    starts_on DATE NOT NULL,
+    ends_on DATE NOT NULL,
+    created_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    KEY idx_starts (starts_on)
+  ) ${OPTIONS}`,
+
+  `CREATE TABLE IF NOT EXISTS event_tasks (
+    id CHAR(36) NOT NULL PRIMARY KEY,
+    event_id CHAR(36) NOT NULL,
+    bp_id CHAR(36) NOT NULL COMMENT 'Assigned brand promoter',
+    task TEXT NOT NULL COMMENT 'What this person has to do',
+    status VARCHAR(10) NOT NULL DEFAULT 'assigned' COMMENT 'assigned, started or done',
+    note TEXT NULL COMMENT 'From the brand promoter',
+    started_at TIMESTAMP(3) NULL DEFAULT NULL,
+    done_at TIMESTAMP(3) NULL DEFAULT NULL,
+    created_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    UNIQUE KEY uq_event_bp (event_id, bp_id),
+    KEY idx_bp (bp_id),
+    CONSTRAINT fk_event_tasks_event FOREIGN KEY (event_id) REFERENCES events (id) ON DELETE CASCADE,
+    CONSTRAINT fk_event_tasks_bp FOREIGN KEY (bp_id) REFERENCES bps (id) ON DELETE CASCADE
+  ) ${OPTIONS}`,
+
   `CREATE TABLE IF NOT EXISTS scripts (
     id CHAR(36) NOT NULL PRIMARY KEY,
     title VARCHAR(200) NOT NULL,

@@ -1,17 +1,25 @@
-// Exams page for brand promoters: pick an exam, say who you are, answer, send, see the result.
-// Uses $, esc, errorText from report.js.
+// Exams page for brand promoters: pick an exam, answer, send, see the result.
+// Uses $, esc, errorText from report.js and bpReady, goSignIn from bp.js.
 const API = '/api';
-let regions = {};
+let me = null; // the signed-in brand promoter
 let tests = [];
 let sub = null; // the open attempt, as the server returns it
 let pollId = null;
 
 const TYPE_LABEL = { mcq: 'Multiple choice', written: 'Written answer', video: 'Video answer' };
+/** What a video question is checked on, and how to get ready for it. Exams without a check use all of it. */
+const CHECKS = {
+  posture: { label: 'Checked: posture', tip: 'Put the phone where your upper body and hands can be seen. Only how you stand, look and present yourself is checked.' },
+  voice: { label: 'Checked: voice', tip: 'Find a quiet place and speak clearly. Only how you sound is checked: tone, confidence, pace.' },
+  script: { label: 'Checked: script', tip: 'Say everything the script says, in your own natural way. Only what you say is checked.' },
+};
+const TIP = 'Look at the camera, speak clearly, and show the product if you have it.';
 const SKILL_LABEL = { accuracy: 'Accuracy', vocabulary: 'Vocabulary', talkingStyle: 'Talking style', presentation: 'Presentation' };
 
 async function call(url, { method = 'GET', body } = {}) {
   const res = await fetch(url, { method, headers: body ? { 'Content-Type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined });
   const data = await res.json().catch(() => null);
+  if (res.status === 401) goSignIn();
   if (!res.ok) {
     const err = new Error(errorText(data, res.statusText));
     err.status = res.status;
@@ -58,7 +66,7 @@ async function route() {
     showError('load-error', e.message);
   }
 }
-window.addEventListener('hashchange', route);
+window.addEventListener('hashchange', () => me && route());
 
 async function showList() {
   show('list');
@@ -82,56 +90,54 @@ async function showList() {
     .join('');
 }
 
+/** The script the admin gave for reading: text, a PDF, or both. */
+function studyHtml(script) {
+  return `${script.text ? `<div class="study-text">${esc(script.text)}</div>` : ''}${script.fileUrl ? `<p><a class="btn" href="${esc(script.fileUrl)}" target="_blank" rel="noopener">${icon('file')}Open ${esc(script.fileName)}</a></p>` : ''}`;
+}
+
+/** Lesson tests go back to their lesson, exams to the list. */
+function setBack(which, x) {
+  $(`${which}-back`).href = x.lessonId ? `/learn#${x.courseId}/${x.lessonId}` : '#';
+  $(`${which}-back-text`).textContent = x.lessonId ? 'Back to the lesson' : 'All exams';
+}
+
 async function openStart(testId) {
   // Go straight back to an attempt from this device
   const saved = store.get(attemptKey(testId));
   if (saved) return void location.replace(`#attempt/${saved}`);
-  show('start');
-  if (!tests.length) tests = await call(`${API}/tests`);
-  const t = tests.find((x) => x.id === testId);
-  if (!t) {
-    show('list');
-    showList();
-    return showError('load-error', 'This exam is not open (any more).');
+  let t;
+  try {
+    t = await call(`${API}/tests/${encodeURIComponent(testId)}`);
+  } catch (e) {
+    await showList();
+    throw e;
   }
+  show('start');
+  setBack('start', t);
+  $('start-script').classList.toggle('hidden', !t.script);
+  $('start-script').innerHTML = t.script ? `<h2>Read this first</h2>${studyHtml(t.script)}` : '';
+  $('btn-start').textContent = t.lessonId ? 'Start the test' : 'Start the exam';
   $('start-title').textContent = t.title;
   $('start-desc').textContent = t.description;
   const facts = [
     `${t.questionCount} question${t.questionCount === 1 ? '' : 's'}, ${t.totalMarks} marks`,
     `You pass with ${t.passMark}% or more`,
     t.maxAttempts ? `You can take it ${t.maxAttempts} time${t.maxAttempts === 1 ? '' : 's'}; your best score counts` : 'You can take it again; your best score counts',
-    t.types.video ? 'Video questions need a camera and microphone. The AI checks what you say, how you say it, and how you present.' : '',
+    t.types.video ? 'Video questions need a camera and microphone.' : '',
     'Your answers are saved as you go. Nothing is marked until you press Send.',
   ].filter(Boolean);
   $('start-facts').innerHTML = facts.map((f) => `<li>${esc(f)}</li>`).join('');
-  $('bp-name').value ||= store.get('sc_speaker') || '';
-  const division = store.get('sc_division');
-  if (division && regions[division]) {
-    $('bp-division').value = division;
-    fillDistricts(store.get('sc_district'));
-  }
+  $('start-as').innerHTML = `You take this as <b>${esc(me.name)}</b>, ${esc(me.district)}.`;
   $('start-form').dataset.test = testId;
   showError('start-error');
 }
 
-function fillDistricts(selected) {
-  const list = regions[$('bp-division').value] || [];
-  $('bp-district').disabled = !list.length;
-  $('bp-district').innerHTML = `<option value="">${list.length ? 'Choose…' : 'Choose a division first'}</option>` + list.map((d) => `<option ${d === selected ? 'selected' : ''}>${esc(d)}</option>`).join('');
-}
-$('bp-division').onchange = () => fillDistricts();
-
 $('start-form').onsubmit = async (e) => {
   e.preventDefault();
-  const body = { bpName: $('bp-name').value.trim(), division: $('bp-division').value, district: $('bp-district').value };
-  if (!body.bpName) return showError('start-error', 'Enter your name.');
-  if (!body.division || !body.district) return showError('start-error', 'Choose your division and district.');
+  const body = { bpName: me.name, division: me.division, district: me.district };
   $('btn-start').disabled = true;
   try {
     const s = await call(`${API}/tests/${encodeURIComponent($('start-form').dataset.test)}/start`, { method: 'POST', body });
-    store.set('sc_speaker', body.bpName);
-    store.set('sc_division', body.division);
-    store.set('sc_district', body.district);
     store.set(attemptKey(s.testId), s.id);
     location.hash = `#attempt/${s.id}`;
   } catch (err) {
@@ -148,7 +154,9 @@ async function openAttempt(id) {
     s = await call(`${API}/test-submissions/${encodeURIComponent(id)}`);
   } catch (e) {
     if (e.status === 404) {
-      for (const t of tests) if (store.get(attemptKey(t.id)) === id) store.set(attemptKey(t.id), null);
+      try {
+        for (const k of Object.keys(localStorage)) if (k.startsWith(attemptKey('')) && localStorage.getItem(k) === id) localStorage.removeItem(k);
+      } catch {}
       location.replace('#');
     }
     throw e;
@@ -164,13 +172,15 @@ function renderTake() {
   show('take');
   $('take-who').textContent = `${sub.bpName} · ${sub.district}, ${sub.division} · attempt ${sub.attemptNo}${sub.maxAttempts ? ` of ${sub.maxAttempts}` : ''}`;
   $('take-title').textContent = sub.testTitle;
+  $('take-script').classList.toggle('hidden', !sub.script);
+  $('take-script').innerHTML = sub.script ? `<summary>Read the script again</summary>${studyHtml(sub.script)}` : '';
   $('take-questions').innerHTML = sub.questions.map(questionHtml).join('');
   showError('take-error');
   updateProgress();
 }
 
 function questionHtml(q, i) {
-  const head = `<div class="tx-q-head"><span class="tx-type">${TYPE_LABEL[q.type]}</span><span class="muted">${q.marks} mark${q.marks === 1 ? '' : 's'}</span></div>
+  const head = `<div class="tx-q-head"><span class="tx-type">${TYPE_LABEL[q.type]}${CHECKS[q.videoCheck] ? ` · ${CHECKS[q.videoCheck].label}` : ''}</span><span class="muted">${q.marks} mark${q.marks === 1 ? '' : 's'}</span></div>
     <h2 class="tx-prompt"><span class="tx-n">${i + 1}.</span> ${esc(q.prompt)}</h2>`;
   let body = '';
   if (q.type === 'mcq') {
@@ -256,6 +266,7 @@ $('btn-submit').onclick = async () => {
 // ---------- result ----------
 function renderResult() {
   show('result');
+  setBack('result', sub);
   const el = $('result');
   const head = `<p class="lesson-count">${esc(sub.bpName)} · attempt ${sub.attemptNo}</p><h1 class="lesson-title">${esc(sub.testTitle)}</h1>`;
   clearTimeout(pollId);
@@ -265,7 +276,7 @@ function renderResult() {
     return;
   }
   if (sub.status === 'needs_review') {
-    el.innerHTML = `${head}<div class="tx-wait"><div><b>Your answers were sent.</b><p class="muted">A trainer is checking some of your answers. Your result will be ready after that; come back to this page later.</p></div></div>`;
+    el.innerHTML = `${head}<div class="tx-wait"><div><b>Your answers were sent.</b><p class="muted">A trainer is checking your answers. Your result will be ready after that; come back to this page later.</p></div></div>`;
     pollId = setTimeout(() => openAttempt(sub.id).catch(() => undefined), 30000);
     return;
   }
@@ -287,13 +298,14 @@ function renderResult() {
 function againLink(passed) {
   const more = !sub.maxAttempts || sub.attemptNo < sub.maxAttempts;
   if (!more) return '<p class="rp-next">You have used all your attempts for this exam.</p>';
-  return `<div class="lesson-foot"><a class="btn" href="#">All exams</a><a class="btn ${passed ? '' : 'btn-ink'}" href="#${esc(sub.testId)}">${passed ? 'Take it again' : 'Try again'}</a></div>`;
+  return `<div class="lesson-foot"><a class="btn" href="${sub.lessonId ? `/learn#${esc(sub.courseId)}/${esc(sub.lessonId)}` : '#'}">${sub.lessonId ? 'Back to the lesson' : 'All exams'}</a><a class="btn ${passed ? '' : 'btn-ink'}" href="#${esc(sub.testId)}">${passed ? 'Take it again' : 'Try again'}</a></div>`;
 }
 
 function feedbackHtml(q, i) {
   const full = q.awarded >= q.marks;
   const skills = q.skills
     ? `<dl class="tx-skills">${Object.entries(SKILL_LABEL)
+        .filter(([k]) => typeof q.skills[k] === 'number')
         .map(([k, label]) => `<div><dt>${label}</dt><dd><span class="mini"><i style="width:${Number(q.skills[k]) || 0}%"></i></span><b>${Number(q.skills[k]) || 0}</b></dd></div>`)
         .join('')}</dl>`
     : '';
@@ -328,6 +340,7 @@ function recState(state) {
 window.openRecorder = (qid) => {
   recQuestion = sub.questions.find((q) => q.id === qid);
   $('rec-prompt').textContent = recQuestion.prompt;
+  $('rec-tip').textContent = CHECKS[recQuestion.videoCheck]?.tip ?? TIP;
   showError('rec-error');
   take = null;
   const v = $('rec-video');
@@ -453,10 +466,7 @@ window.addEventListener('beforeunload', (e) => {
 });
 
 // ---------- start ----------
-(async () => {
-  try {
-    regions = await call(`${API}/regions`);
-    $('bp-division').innerHTML = '<option value="">Choose…</option>' + Object.keys(regions).map((d) => `<option>${esc(d)}</option>`).join('');
-  } catch {}
+bpReady.then((bp) => {
+  me = bp;
   route();
-})();
+});

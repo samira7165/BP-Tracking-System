@@ -8,6 +8,7 @@ import { RetakeError } from '../common/retake-error';
 import { AppearanceService } from '../analysis/appearance.service';
 import { AnalysisService } from '../analysis/analysis.service';
 import { Script } from '../scripts/script.types';
+import { Bp } from '../bps/bp.types';
 import { ScriptsService } from '../scripts/scripts.service';
 import { AudioExtractorService } from '../transcription/audio-extractor.service';
 import { TranscriptionService } from '../transcription/transcription.service';
@@ -66,7 +67,7 @@ export class RecordingsService implements OnApplicationBootstrap, OnModuleDestro
     }
   }
 
-  async create(file: Express.Multer.File, dto: CreateRecordingDto): Promise<Recording> {
+  async create(file: Express.Multer.File, dto: CreateRecordingDto, bp?: Bp): Promise<Recording> {
     let script: Script;
     try {
       script = await this.scriptFor(dto);
@@ -81,7 +82,8 @@ export class RecordingsService implements OnApplicationBootstrap, OnModuleDestro
       id: randomUUID(),
       title: script.title,
       scriptId: script.id,
-      speaker: dto.speaker?.trim() || undefined,
+      speaker: bp?.name ?? (dto.speaker?.trim() || undefined),
+      bpId: bp?.id,
       createdAt: now,
       updatedAt: now,
       status: 'queued',

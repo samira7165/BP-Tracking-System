@@ -1,10 +1,12 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, UseGuards } from '@nestjs/common';
 import { AdminGuard } from '../admin/admin.guard';
+import { BpGuard } from '../bps/bp.guard';
 import { SaveScriptDto } from './dto/save-script.dto';
 import { ScriptsService } from './scripts.service';
 
-/** Public: what the recording page needs. */
+/** Signed-in brand promoters: what the recording page needs. */
 @Controller('scripts')
+@UseGuards(BpGuard)
 export class ScriptsController {
   constructor(private readonly scripts: ScriptsService) {}
 

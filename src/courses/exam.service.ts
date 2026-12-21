@@ -13,6 +13,8 @@ import { TranscriptionService } from '../transcription/transcription.service';
 import { reviewExam, speechStats } from './exam-review';
 import { ExamAttempt } from './exam.types';
 import { ExamStore } from './exam.store';
+import { Bp } from '../bps/bp.types';
+import { mayOpen } from '../bps/bp.guard';
 import { CoursesStore } from './courses.store';
 
 const MAX_TRIES = 3;
@@ -59,7 +61,7 @@ export class ExamService implements OnApplicationBootstrap, OnModuleDestroy {
     }
   }
 
-  async create(courseId: string, bpName: unknown, file: Express.Multer.File) {
+  async create(courseId: string, bpName: unknown, file: Express.Multer.File, bpId?: string) {
     try {
       const course = await this.courses.get(courseId);
       if (!course?.active || !course.exam?.enabled) throw new NotFoundException('This course has no exam.');
@@ -72,6 +74,7 @@ export class ExamService implements OnApplicationBootstrap, OnModuleDestroy {
         courseId,
         courseTitle: course.title,
         bpName: name,
+        bpId,
         status: 'queued',
         exam: course.exam,
         video: { file: file.filename, mime: file.mimetype, size: file.size },
@@ -133,9 +136,9 @@ export class ExamService implements OnApplicationBootstrap, OnModuleDestroy {
   }
 
   /** What the BP may see. Scores only when the course allows it. */
-  async forLearner(courseId: string, id: string) {
+  async forLearner(courseId: string, id: string, bp?: Bp) {
     const a = await this.store.get(id);
-    if (!a || a.courseId !== courseId) throw new NotFoundException('This exam does not exist (any more).');
+    if (!a || a.courseId !== courseId || !mayOpen(bp, a.bpId)) throw new NotFoundException('This exam does not exist (any more).');
     const base = { id: a.id, createdAt: a.createdAt };
     if (a.status === 'failed') return a.needsRetake ? { ...base, status: 'retake', message: a.error } : { ...base, status: 'received' };
     if (a.status !== 'done') return { ...base, status: 'checking', queue: this.jobs.position('exam', a.id) ?? undefined };

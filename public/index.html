@@ -19,39 +19,16 @@
       Script Checker
     </a>
     <nav class="rx-nav" aria-label="Main">
+      <a href="/events">Events</a>
       <a href="/learn">Learn</a>
       <a href="/exams">Exams</a>
       <a href="/" aria-current="page">Record</a>
     </nav>
     <p id="rec-pill" class="rx-rec-pill" hidden><i aria-hidden="true"></i>Recording · <span id="rec-pill-time">0:00</span></p>
-    <button id="who" class="rx-who" type="button" hidden>
-      <span class="rx-who-text"><b id="who-name"></b><small id="who-meta"></small></span>
-      <span class="rx-avatar" id="who-initials" aria-hidden="true"></span>
-    </button>
   </header>
 
   <main id="main" class="rx">
-    <!-- Step 1: who is recording (until brand promoters have accounts) -->
-    <section id="view-details" class="rx-details" hidden aria-labelledby="details-title">
-      <ol class="rx-steps rx-steps-solo" aria-label="Steps">
-        <li data-step="details" class="current" aria-current="step"><b>1</b>Details</li>
-        <li data-step="record"><b>2</b>Record</li>
-        <li data-step="review"><b>3</b>Review &amp; send</li>
-      </ol>
-      <form id="details-form" class="rx-card rx-details-card" novalidate>
-        <h1 id="details-title" class="rx-h1">Who is recording?</h1>
-        <p class="rx-lead">Your trainer sees this with your recordings. It is saved on this device, so you only enter it once.</p>
-        <div class="field"><label for="d-name">Full name</label><input id="d-name" maxlength="80" autocomplete="name" required /></div>
-        <div class="rx-row2">
-          <div class="field"><label for="d-division">Division</label><select id="d-division" required><option value="">Choose…</option></select></div>
-          <div class="field"><label for="d-district">District (territory)</label><select id="d-district" required disabled><option value="">Choose a division first</option></select></div>
-        </div>
-        <p id="details-error" class="error" role="alert" hidden></p>
-        <div class="rx-details-foot"><button class="rx-btn rx-btn-primary" id="btn-details">Continue</button></div>
-      </form>
-    </section>
-
-    <!-- Steps 2 and 3: record, review and send -->
+    <!-- Record, review and send -->
     <section id="view-studio" hidden data-state="off">
       <div class="rx-title">
         <div>
@@ -60,9 +37,8 @@
           <p class="rx-lead" id="lead">Read the script to the camera. The AI checks what you say, how you say it and how you present yourself.</p>
         </div>
         <ol class="rx-steps" aria-label="Steps">
-          <li data-step="details" class="done"><b>1</b>Details</li>
-          <li data-step="record"><b>2</b>Record</li>
-          <li data-step="review"><b>3</b>Review &amp; send</li>
+          <li data-step="record"><b>1</b>Record</li>
+          <li data-step="review"><b>2</b>Review &amp; send</li>
         </ol>
       </div>
 
@@ -200,6 +176,7 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script src="/report.js"></script>
+  <script src="/bp.js"></script>
   <script src="/record/filler-counter.js"></script>
   <script src="/record/pace.js"></script>
   <script src="/record/record-state.js"></script>

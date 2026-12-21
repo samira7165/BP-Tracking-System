@@ -37,6 +37,7 @@ export class CoursesStore {
         id: a.id,
         course_id: a.courseId,
         bp_name: a.bpName,
+        bp_id: a.bpId ?? null,
         score: a.score,
         total: a.total,
         percent: a.percent,
@@ -53,6 +54,7 @@ export class CoursesStore {
       id: r.id,
       courseId: r.course_id,
       bpName: r.bp_name,
+      bpId: r.bp_id ?? undefined,
       score: r.score,
       total: r.total,
       percent: r.percent,
@@ -65,7 +67,7 @@ export class CoursesStore {
   /** Per course: how many quiz attempts, and how many different BPs passed. */
   async attemptCounts(): Promise<Map<string, { attempts: number; passedBps: number }>> {
     const rows = await this.db.query(
-      'SELECT course_id, COUNT(*) attempts, COUNT(DISTINCT CASE WHEN passed = 1 THEN LOWER(bp_name) END) passed_bps FROM course_attempts GROUP BY course_id',
+      'SELECT course_id, COUNT(*) attempts, COUNT(DISTINCT CASE WHEN passed = 1 THEN COALESCE(bp_id, LOWER(bp_name)) END) passed_bps FROM course_attempts GROUP BY course_id',
     );
     return new Map(rows.map((r) => [r.course_id, { attempts: Number(r.attempts), passedBps: Number(r.passed_bps) }]));
   }

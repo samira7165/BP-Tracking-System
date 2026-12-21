@@ -70,8 +70,9 @@ window.deleteCourse = async (id) => {
 async function openCourse(id) {
   $('course-editor').innerHTML = '<p class="empty">Loading…</p>';
   try {
-    const [course, attempts, exams] = await Promise.all([api(`${ADMIN_COURSES}/${id}`), api(`${ADMIN_COURSES}/${id}/attempts`), api(`${ADMIN_COURSES}/${id}/exams`)]);
+    const [course, attempts, exams, tests] = await Promise.all([api(`${ADMIN_COURSES}/${id}`), api(`${ADMIN_COURSES}/${id}/attempts`), api(`${ADMIN_COURSES}/${id}/exams`), api('/api/admin/tests')]);
     course._exams = exams;
+    course._tests = tests.filter((t) => t.courseId === id && t.lessonId);
     editingCourse = course;
     courseDirty = false;
     renderEditor(attempts);
@@ -158,6 +159,7 @@ function renderEditor(attempts) {
                 ? `<span>Uploaded video (${mb(l.video.size)})</span> <a class="link" href="${ADMIN_COURSES}/${c.id}/lessons/${l.id}/video" target="_blank">Watch</a> ${small('Remove video', `removeLessonVideo('${l.id}')`)}`
                 : `<label class="file-btn btn">${icon('plus')}Upload a video<input type="file" accept="video/*" onchange="uploadLessonVideo('${l.id}', this)" /></label>`
             }<span class="upload-state" id="up-${l.id}"></span></div>
+            ${lessonTestsHtml(c, l)}
           </li>`,
         )
         .join('')}</ol>
@@ -218,6 +220,20 @@ function renderEditor(attempts) {
   $('course-editor').oninput = () => setDirty();
 }
 
+/** The tests of one lesson, with a button to make one. */
+function lessonTestsHtml(c, l) {
+  const tests = (c._tests || []).filter((t) => t.lessonId === l.id);
+  return `<div class="lesson-tests-edit"><b>Test</b>${tests
+    .map((t) => `<span><a href="#tests/${esc(t.id)}">${esc(t.title)}</a> <small class="muted">${t.questionCount} question${t.questionCount === 1 ? '' : 's'}, ${t.active ? 'open' : 'closed'}, ${t.attempts} attempt${t.attempts === 1 ? '' : 's'}</small></span>`)
+    .join('')}<button type="button" class="link" onclick="newLessonTest('${esc(l.id)}')">+ ${tests.length ? 'Add another test' : 'Make a test for this lesson'}</button></div>`;
+}
+
+/** The lesson must be saved before it can have a test. */
+window.newLessonTest = async (lessonId) => {
+  if (courseDirty && !(await saveCourse())) return toast('Save the course first.', true);
+  location.hash = `tests/new/${editingCourse.id}/${lessonId}`;
+};
+
 window.addLesson = () => change((c) => c.lessons.push({ id: newId(), title: '', body: '', youtube: '' }));
 window.removeLesson = async (i) => {
   if (editingCourse.lessons[i].video && !(await confirmAction('Delete this lesson?', 'Its video is deleted when you save.'))) return;
@@ -255,7 +271,7 @@ window.saveCourse = async () => {
         exam: c.exam,
       },
     });
-    editingCourse = { ...saved, _attempts: c._attempts, _exams: c._exams };
+    editingCourse = { ...saved, _attempts: c._attempts, _exams: c._exams, _tests: c._tests };
     courseDirty = false;
     renderEditor();
     toast('Course saved');
@@ -284,7 +300,7 @@ window.uploadLessonVideo = async (lessonId, input) => {
       body = JSON.parse(xhr.responseText);
     } catch {}
     if (xhr.status >= 300) return toast(xhr.status === 413 ? 'This video is too big.' : errorText(body, 'The upload did not work.'), true);
-    editingCourse = { ...body, _attempts: editingCourse._attempts, _exams: editingCourse._exams };
+    editingCourse = { ...body, _attempts: editingCourse._attempts, _exams: editingCourse._exams, _tests: editingCourse._tests };
     courseDirty = false;
     renderEditor();
     toast('Video added');
@@ -297,7 +313,7 @@ window.removeLessonVideo = async (lessonId) => {
   if (!(await confirmAction('Remove this video?', 'The video file is deleted.', 'Remove'))) return;
   if (courseDirty && !(await saveCourse())) return;
   try {
-    editingCourse = { ...(await api(`${ADMIN_COURSES}/${editingCourse.id}/lessons/${lessonId}/video`, { method: 'DELETE' })), _attempts: editingCourse._attempts, _exams: editingCourse._exams };
+    editingCourse = { ...(await api(`${ADMIN_COURSES}/${editingCourse.id}/lessons/${lessonId}/video`, { method: 'DELETE' })), _attempts: editingCourse._attempts, _exams: editingCourse._exams, _tests: editingCourse._tests };
     renderEditor();
     toast('Video removed');
   } catch (err) {

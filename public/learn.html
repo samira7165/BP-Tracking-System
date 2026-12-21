@@ -12,9 +12,10 @@
   <header class="topbar learn-top">
     <a class="wordmark home-link" href="/learn">Script <mark>Checker</mark></a>
     <nav class="top-nav" aria-label="Main">
-      <a href="/">Record</a>
+      <a href="/events">Events</a>
       <a href="/learn" aria-current="page">Learn</a>
       <a href="/exams">Exams</a>
+      <a href="/">Record</a>
     </nav>
   </header>
 
@@ -41,6 +42,7 @@
           <h2 id="lesson-title" class="lesson-title"></h2>
           <div id="lesson-media" class="lesson-media"></div>
           <div id="lesson-body" class="lesson-body"></div>
+          <div id="lesson-tests"></div>
           <div class="lesson-foot">
             <button id="btn-prev" class="btn">Previous</button>
             <button id="btn-next" class="btn btn-ink">Done, next lesson</button>
@@ -52,10 +54,6 @@
           <h2 class="lesson-title">Test what you learned</h2>
           <p id="quiz-intro" class="learn-sub"></p>
           <form id="quiz-form" novalidate>
-            <div class="field quiz-name">
-              <label for="bp-name">Your name</label>
-              <input id="bp-name" maxlength="100" autocomplete="name" placeholder="So the admin knows who took the quiz" required />
-            </div>
             <ol id="questions" class="questions"></ol>
             <div id="quiz-error" class="error hidden" role="alert"></div>
             <div class="lesson-foot"><button class="btn btn-mark" id="btn-submit-quiz">Submit answers</button></div>
@@ -71,10 +69,6 @@
             <p id="exam-task" class="exam-task-text"></p>
             <div id="exam-points-wrap"><h3 class="exam-h3">Make sure you cover</h3><ul id="exam-points" class="exam-points"></ul></div>
             <p class="learn-sub">Record yourself doing the task. The AI checks what you say, how you say it (clarity, confidence, pace) and your body language. <span id="exam-pass"></span></p>
-          </div>
-          <div class="field quiz-name">
-            <label for="exam-name">Your name</label>
-            <input id="exam-name" maxlength="100" autocomplete="name" placeholder="So the admin knows whose exam this is" />
           </div>
           <div class="exam-stage">
             <video id="exam-video" autoplay muted playsinline></video>
@@ -103,6 +97,7 @@
   </main>
 
   <script src="/report.js"></script>
+  <script src="/bp.js"></script>
   <script src="/learn.js"></script>
   <script src="/learn-exam.js"></script>
 </body>

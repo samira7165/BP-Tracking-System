@@ -30,12 +30,28 @@ export class TestsStore {
       pass_mark: t.passMark,
       max_attempts: t.maxAttempts,
       course_id: t.courseId ?? null,
+      lesson_id: t.lessonId ?? null,
+      study_text: t.studyText || null,
+      study_file: t.studyFile?.file ?? null,
+      study_file_name: t.studyFile?.name ?? null,
       show_results: t.showResults,
       questions: JSON.stringify(t.questions),
       updated_at: new Date(t.updatedAt),
     };
     if (isNew) await this.db.query('INSERT INTO tests SET ?', [{ ...row, id: t.id, created_at: new Date(t.createdAt) }]);
     else await this.db.query('UPDATE tests SET ? WHERE id = ?', [row, t.id]);
+  }
+
+  /** Titles of courses and their lessons, to say which lesson a test belongs to. */
+  async courseOutlines(): Promise<Map<string, { title: string; active: boolean; lessons: { id: string; title: string }[] }>> {
+    const rows = await this.db.query('SELECT id, title, active, lessons FROM courses');
+    return new Map(rows.map((r) => [r.id as string, { title: r.title as string, active: !!r.active, lessons: (JSON.parse(r.lessons || '[]') as { id: string; title: string }[]).map(({ id, title }) => ({ id, title })) }]));
+  }
+
+  /** One BP's attempts at any exam, oldest first. */
+  async attemptsOfBp(bpId: string) {
+    const rows = await this.db.query('SELECT id, test_id, status, percent, passed FROM test_submissions WHERE bp_id = ? ORDER BY attempt_no, id', [bpId]);
+    return rows.map((r) => ({ id: r.id as string, testId: r.test_id as string, status: r.status as string, percent: num(r.percent), passed: !!r.passed }));
   }
 
   async removeTest(id: string) {
@@ -71,6 +87,7 @@ export class TestsStore {
           test_title: s.testTitle,
           bp_name: s.bpName,
           bp_key: bpKey,
+          bp_id: s.bpId ?? null,
           division: s.division,
           district: s.district,
           attempt_no: s.attemptNo,
@@ -92,6 +109,12 @@ export class TestsStore {
   async getSubmission(id: string): Promise<TestSubmission | undefined> {
     const [row] = await this.db.query('SELECT * FROM test_submissions WHERE id = ?', [id]);
     return row && toSubmission(row);
+  }
+
+  /** Whose attempt this is: null when it has no account, undefined when there is no such attempt. */
+  async ownerOf(id: string): Promise<string | null | undefined> {
+    const [row] = await this.db.query('SELECT bp_id FROM test_submissions WHERE id = ?', [id]);
+    return row && (row.bp_id ?? null);
   }
 
   async setSubmissionStatus(id: string, status: TestSubmission['status'], submitted = false) {
@@ -281,7 +304,8 @@ export class TestsStore {
   }
 
   skillsByDivision(f: { testId?: string; division?: string }) {
-    const where = ["a.type = 'video'", "a.status = 'done'", 'a.skill_accuracy IS NOT NULL'];
+    // A question that checks one thing only fills that skill; AVG skips the empty ones
+    const where = ["a.type = 'video'", "a.status = 'done'", 'COALESCE(a.skill_accuracy, a.skill_vocabulary, a.skill_style, a.skill_presentation) IS NOT NULL'];
     const params: unknown[] = [];
     if (f.testId) {
       where.push('s.test_id = ?');
@@ -327,6 +351,9 @@ const toTest = (r: Row): Test => ({
   passMark: r.pass_mark,
   maxAttempts: r.max_attempts,
   courseId: r.course_id ?? undefined,
+  lessonId: r.lesson_id ?? undefined,
+  studyText: r.study_text ?? undefined,
+  studyFile: r.study_file ? { file: basename(r.study_file), name: r.study_file_name ?? 'Script.pdf' } : undefined,
   showResults: r.show_results,
   questions: JSON.parse(r.questions),
   createdAt: iso(r.created_at)!,
@@ -338,6 +365,7 @@ const toSubmission = (r: Row): TestSubmission => ({
   testId: r.test_id,
   testTitle: r.test_title,
   bpName: r.bp_name,
+  bpId: r.bp_id ?? undefined,
   division: r.division,
   district: r.district,
   attemptNo: r.attempt_no,

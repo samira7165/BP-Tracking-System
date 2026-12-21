@@ -39,6 +39,8 @@ export interface ExamAttempt {
   courseId: string;
   courseTitle: string;
   bpName: string;
+  /** The account; empty for exams from before there were accounts */
+  bpId?: string;
   status: ExamStatus;
   /** The exam as it was when the BP took it */
   exam: ExamConfig;

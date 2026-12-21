@@ -16,10 +16,13 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { Response } from 'express';
 import { AdminGuard } from '../admin/admin.guard';
+import { Bp } from '../bps/bp.types';
+import { BpGuard, CurrentBp } from '../bps/bp.guard';
 import { CourseInput, CoursesService } from './courses.service';
 
-/** Brand promoters: active courses, lessons, and the quiz (without the right answers). */
+/** Signed-in brand promoters: active courses, lessons, and the quiz (without the right answers). */
 @Controller('courses')
+@UseGuards(BpGuard)
 export class CoursesController {
   constructor(private readonly courses: CoursesService) {}
 
@@ -41,8 +44,8 @@ export class CoursesController {
   }
 
   @Post(':id/attempts')
-  submit(@Param('id') id: string, @Body() body: { bpName?: unknown; answers?: unknown }) {
-    return this.courses.submit(id, body?.bpName, body?.answers);
+  submit(@Param('id') id: string, @Body() body: { bpName?: unknown; answers?: unknown }, @CurrentBp() bp: Bp | undefined) {
+    return this.courses.submit(id, bp?.name ?? body?.bpName, body?.answers, bp?.id);
   }
 }
 

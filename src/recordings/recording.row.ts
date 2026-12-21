@@ -25,6 +25,7 @@ export function recordingToRow(rec: Partial<Recording>): Row {
   const row: Row = {};
   const has = (key: keyof Recording) => key in rec;
   if (has('speaker')) row.bp_name = rec.speaker ?? null;
+  if (has('bpId')) row.bp_id = rec.bpId ?? null;
   if (has('scriptId')) row.script_id = rec.scriptId ?? null;
   if (has('title')) row.script_title = rec.title ?? null;
   if (has('status')) row.status = rec.status;
@@ -72,6 +73,7 @@ export function rowToRecording(row: Row): Recording {
     title: row.script_title ?? undefined,
     scriptId: row.script_id ?? undefined,
     speaker: row.bp_name ?? undefined,
+    bpId: row.bp_id ?? undefined,
     createdAt: row.created_at.toISOString(),
     updatedAt: row.updated_at.toISOString(),
     status: row.status,

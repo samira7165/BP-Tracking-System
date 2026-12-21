@@ -4,7 +4,7 @@ import { MulterModule } from '@nestjs/platform-express';
 import { randomUUID } from 'crypto';
 import { diskStorage } from 'multer';
 import { extname } from 'path';
-import { AdminModule } from '../admin/admin.module';
+import { BpsModule } from '../bps/bps.module';
 import { LESSON_DIR, ensureDirs } from '../common/paths';
 import { AdminCoursesController, CoursesController } from './courses.controller';
 import { CoursesService } from './courses.service';
@@ -18,7 +18,7 @@ import { TranscriptionService } from '../transcription/transcription.service';
 
 @Module({
   imports: [
-    AdminModule,
+    BpsModule,
     SettingsModule,
     MulterModule.registerAsync({
       inject: [ConfigService],

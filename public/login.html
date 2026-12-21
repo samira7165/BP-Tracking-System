@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Sign in · Script Checker</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body class="page-login">
+  <main class="login">
+    <form id="signin-form" novalidate>
+      <h1 class="wordmark">Script <mark>Checker</mark></h1>
+      <p class="login-sub">Sign in to see your events, courses and tests.</p>
+      <p id="signin-note" class="bp-note hidden" role="status"></p>
+      <div class="field"><label for="in-phone">Mobile number</label><input id="in-phone" type="tel" inputmode="tel" autocomplete="username" maxlength="20" placeholder="01712345678" required /></div>
+      <div class="field"><label for="in-password">Password</label><input id="in-password" type="password" autocomplete="current-password" maxlength="200" required /></div>
+      <div id="signin-error" class="error hidden" role="alert"></div>
+      <button class="btn btn-ink">Sign in</button>
+      <p class="login-switch">New here? <a href="#signup">Make an account</a></p>
+      <p class="field-help">Forgot your password? Ask your admin for a new one.</p>
+    </form>
+
+    <form id="signup-form" class="hidden" novalidate>
+      <h1 class="wordmark">Script <mark>Checker</mark></h1>
+      <p class="login-sub">Make your account. An admin approves it, then you can sign in.</p>
+      <div class="field"><label for="up-name">Full name</label><input id="up-name" autocomplete="name" maxlength="80" required /></div>
+      <div class="field"><label for="up-phone">Mobile number</label><input id="up-phone" type="tel" inputmode="tel" autocomplete="username" maxlength="20" placeholder="01712345678" required /></div>
+      <div class="tx-row">
+        <div class="field"><label for="up-division">Division</label><select id="up-division" required><option value="">Choose…</option></select></div>
+        <div class="field"><label for="up-district">District</label><select id="up-district" required disabled><option value="">Choose a division first</option></select></div>
+      </div>
+      <div class="field"><label for="up-password">Password</label><input id="up-password" type="password" autocomplete="new-password" maxlength="200" required /><p class="field-help">At least 6 characters.</p></div>
+      <div id="signup-error" class="error hidden" role="alert"></div>
+      <button class="btn btn-ink">Make account</button>
+      <p class="login-switch">Already have one? <a href="#">Sign in</a></p>
+    </form>
+  </main>
+
+  <script src="/report.js"></script>
+  <script src="/login.js"></script>
+</body>
+</html>

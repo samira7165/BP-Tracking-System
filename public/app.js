@@ -1,6 +1,6 @@
 // Record page: a brand promoter reads one of the admin's scripts to the camera and sends it.
 // The AI report is only shown to the admin. Live checks run in the browser only; only the video is sent.
-// Uses $, esc, fmtDate, errorText (report.js), Pace, FillerCounter, RecordState (record/*.js),
+// Uses $, esc, fmtDate, errorText (report.js), bpReady, goSignIn (bp.js), Pace, FillerCounter, RecordState (record/*.js),
 // useMediaDevices, useMicLevel, useRecorder, cameraProblem (record/media.js) and
 // useFaceChecks, useLiveTranscript, useFillerCounter (record/live.js).
 const API = '/api/recordings';
@@ -26,8 +26,7 @@ const store = {
 
 let state = 'off';
 let scripts = [];
-let regions = {};
-let me = store.get('sc_bp'); // { name, division, district }
+let me = null; // the signed-in brand promoter
 let take = null; // { file, seconds, url }
 let sent = false;
 
@@ -68,7 +67,7 @@ function render() {
   const step = RecordState.step(state);
   for (const li of document.querySelectorAll('#view-studio .rx-steps li')) {
     const s = li.dataset.step;
-    const done = s === 'details' || (s === 'record' && (step === 'review' || step === 'done'));
+    const done = s === 'record' && (step === 'review' || step === 'done');
     li.className = done ? 'done' : s === step ? 'current' : '';
     if (s === step) li.setAttribute('aria-current', 'step');
     else li.removeAttribute('aria-current');
@@ -103,7 +102,9 @@ function render() {
   $('prompter-head').hidden = !live;
   $('script-meta').hidden = live;
   updateCameraChip();
-  $('view-studio').hidden = state === 'sent' || !me || !$('view-details').hidden;
+  $('view-studio').hidden = state === 'sent' || !me;
+  // The account menu would cover a running take
+  if ($('who')) $('who').disabled = RecordState.locked(state);
   $('view-sent').hidden = state !== 'sent';
   $('info').textContent = (audioMode() && INFO_AUDIO[state]) || INFO[state] || '';
   if (!live) renderScriptLines(-1);
@@ -135,59 +136,6 @@ function stopEverything() {
   face = mic = null;
   if (!take) mediaMode = null;
 }
-
-// ---------- details (until there are accounts) ----------
-function showWho() {
-  $('who').hidden = !me;
-  if (!me) return;
-  $('who-name').textContent = me.name;
-  $('who-meta').textContent = `BP · ${me.district} territory`;
-  $('who-initials').textContent = me.name.split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() || '').join('');
-  $('who').setAttribute('aria-label', `${me.name}, ${me.district}. Change your details`);
-}
-
-function showDetails() {
-  $('view-details').hidden = false;
-  $('view-studio').hidden = true;
-  $('view-sent').hidden = true;
-  let oldName = '';
-  try {
-    oldName = localStorage.getItem('sc_speaker') || ''; // the name field of the old page
-  } catch {}
-  $('d-name').value = me?.name || oldName;
-  if (me?.division) {
-    $('d-division').value = me.division;
-    fillDistricts(me.district);
-  }
-  $('d-name').focus();
-}
-
-function fillDistricts(selected) {
-  const list = regions[$('d-division').value] || [];
-  $('d-district').disabled = !list.length;
-  $('d-district').innerHTML = `<option value="">${list.length ? 'Choose…' : 'Choose a division first'}</option>` + list.map((d) => `<option ${d === selected ? 'selected' : ''}>${esc(d)}</option>`).join('');
-}
-$('d-division').onchange = () => fillDistricts();
-
-$('details-form').onsubmit = (e) => {
-  e.preventDefault();
-  const d = { name: $('d-name').value.trim().replace(/\s+/g, ' '), division: $('d-division').value, district: $('d-district').value };
-  const problem = !d.name ? 'Enter your full name.' : !d.division || !d.district ? 'Choose your division and district.' : '';
-  $('details-error').textContent = problem;
-  $('details-error').hidden = !problem;
-  if (problem) return;
-  me = d;
-  store.set('sc_bp', me);
-  showWho();
-  $('view-details').hidden = true;
-  render();
-  $('btn-camera').focus();
-};
-
-$('who').onclick = () => {
-  if (RecordState.locked(state)) return;
-  showDetails();
-};
 
 // ---------- scripts ----------
 /**
@@ -278,6 +226,7 @@ async function loadScripts() {
   const selected = $('script-select').value;
   try {
     const res = await fetch('/api/scripts');
+    if (res.status === 401) return goSignIn();
     if (!res.ok) throw new Error(res.statusText);
     scripts = await res.json();
   } catch {
@@ -770,14 +719,7 @@ $('btn-clear-takes').onclick = () => {
 
 // ---------- start ----------
 (async () => {
-  try {
-    regions = await (await fetch('/api/regions')).json();
-  } catch {
-    regions = {};
-  }
-  $('d-division').innerHTML = '<option value="">Choose…</option>' + Object.keys(regions).map((d) => `<option>${esc(d)}</option>`).join('');
-  showWho();
-  if (!me) showDetails();
+  me = await bpReady;
   render();
   await loadScripts();
   refreshTakes();
