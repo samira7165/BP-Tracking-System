@@ -23,7 +23,8 @@ window.addEventListener('hashchange', route);
 function nextPage() {
   try {
     const url = new URL(new URLSearchParams(location.search).get('next') || '/events', location.origin);
-    if (url.origin === location.origin && !url.pathname.startsWith('/login')) return url.pathname + url.search + url.hash;
+    // The plain site address is the Record page, but people who just open the site should start at their events
+    if (url.origin === location.origin && url.pathname !== '/' && !url.pathname.startsWith('/login')) return url.pathname + url.search + url.hash;
   } catch {}
   return '/events';
 }
