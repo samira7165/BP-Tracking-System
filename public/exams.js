@@ -96,22 +96,26 @@ function studyHtml(script) {
   return `${script.text ? `<div class="study-text">${esc(script.text)}</div>` : ''}${script.fileUrl ? `<p><a class="btn" href="${esc(script.fileUrl)}" target="_blank" rel="noopener">${icon('file')}Open ${esc(script.fileName)}</a></p>` : ''}`;
 }
 
-/** Lesson tests go back to their lesson, practice to its page, exams to the list. */
+/** Lesson tests go back to their lesson, practice to its course, exams to the list. */
 function setBack(which, x) {
   setNav(x.practice);
   if (x.practice) {
-    $(`${which}-back`).href = '/practice';
-    $(`${which}-back-text`).textContent = 'Practice';
+    $(`${which}-back`).href = practiceHref(x);
+    $(`${which}-back-text`).textContent = 'Back to the course';
     return;
   }
   $(`${which}-back`).href = x.lessonId ? `/learn#${x.courseId}/${x.lessonId}` : '#';
   $(`${which}-back-text`).textContent = x.lessonId ? 'Back to the lesson' : 'All exams';
 }
 
-/** Practice uses this page too; the menu then shows Practice. */
+/** Practice is part of a course; the menu then shows Learn. */
+function practiceHref(x) {
+  return x.courseId ? `/learn#${x.courseId}/practice` : '/learn';
+}
+
 function setNav(practice) {
   for (const a of document.querySelectorAll('.top-nav a')) {
-    if (a.getAttribute('href') === (practice ? '/practice' : '/exams')) a.setAttribute('aria-current', 'page');
+    if (a.getAttribute('href') === (practice ? '/learn' : '/exams')) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   }
 }
@@ -186,7 +190,7 @@ async function openAttempt(id) {
 function renderTake() {
   show('take');
   setNav(sub.practice);
-  $('take-who').textContent = `${sub.bpName} · ${sub.district}, ${sub.division} · attempt ${sub.attemptNo}${sub.maxAttempts ? ` of ${sub.maxAttempts}` : ''}`;
+  $('take-who').textContent = `${sub.bpName} · ${sub.district}, ${sub.division}${sub.practice ? '' : ` · attempt ${sub.attemptNo}${sub.maxAttempts ? ` of ${sub.maxAttempts}` : ''}`}`;
   $('take-title').textContent = sub.testTitle;
   $('take-script').classList.toggle('hidden', !sub.script);
   $('take-script').innerHTML = sub.script ? `<summary>Read the script again</summary>${studyHtml(sub.script)}` : '';
@@ -285,7 +289,7 @@ function renderResult() {
   show('result');
   setBack('result', sub);
   const el = $('result');
-  const head = `<p class="lesson-count">${esc(sub.bpName)} · attempt ${sub.attemptNo}</p><h1 class="lesson-title">${esc(sub.testTitle)}</h1>`;
+  const head = `<p class="lesson-count">${esc(sub.bpName)}${sub.practice ? '' : ` · attempt ${sub.attemptNo}`}</p><h1 class="lesson-title">${esc(sub.testTitle)}</h1>`;
   clearTimeout(pollId);
   if (sub.status === 'grading') {
     el.innerHTML = `${head}<div class="tx-wait"><span class="tx-spinner" aria-hidden="true"></span><div><b>Your answers were sent.</b><p class="muted">The AI is marking them${sub.queue ? `; ${sub.queue} ahead of you in line` : ''}. This page updates by itself, and you can come back to it later.</p></div></div>`;
@@ -294,7 +298,7 @@ function renderResult() {
   }
   if (sub.status === 'needs_review' && sub.practice) {
     el.innerHTML = `${head}<div class="tx-wait"><div><b>The AI could not mark ${sub.unmarked === 1 ? 'one answer' : `${sub.unmarked} answers`}.</b><p class="muted">Your answers are saved. Let the AI try again.</p></div></div>
-      <p id="retry-error" class="error hidden" role="alert"></p><div class="lesson-foot"><a class="btn" href="/practice">Back to practice</a><button class="btn btn-ink" onclick="retryPractice(this)">Try again</button></div>`;
+      <p id="retry-error" class="error hidden" role="alert"></p><div class="lesson-foot"><a class="btn" href="${esc(practiceHref(sub))}">Back to the course</a><button class="btn btn-ink" onclick="retryPractice(this)">Try again</button></div>`;
     return;
   }
   if (sub.status === 'needs_review') {
@@ -311,7 +315,7 @@ function renderResult() {
   el.innerHTML = `${head}
     <div class="result-head ${r.passed ? 'pass' : 'fail'}">
       <p class="result-score"><b>${pct}%</b>${r.totalMarks} of ${r.maxMarks} marks</p>
-      <p class="result-verdict">${sub.practice ? (r.passed ? 'Well done!' : 'Good practice. Read the tips, then try again.') : r.passed ? 'Well done, you passed!' : `Not passed yet. You need ${sub.passMark}% to pass.`}</p>
+      <p class="result-verdict">${sub.practice ? (r.passed ? 'Well done!' : 'Good practice. Read the tips below.') : r.passed ? 'Well done, you passed!' : `Not passed yet. You need ${sub.passMark}% to pass.`}</p>
     </div>
     ${sub.questions.some((q) => q.awarded !== undefined) ? `<ol class="tx-feedback">${sub.questions.map(feedbackHtml).join('')}</ol>` : ''}
     ${againLink(r.passed)}`;
@@ -329,7 +333,7 @@ window.retryPractice = async (button) => {
 };
 
 function againLink(passed) {
-  if (sub.practice) return `<div class="lesson-foot"><a class="btn" href="#${esc(sub.testId)}">Same questions again</a><a class="btn btn-ink" href="/practice">Practise something else</a></div>`;
+  if (sub.practice) return `<div class="lesson-foot"><a class="btn btn-ink" href="${esc(practiceHref(sub))}">Back to the course</a></div>`;
   const more = !sub.maxAttempts || sub.attemptNo < sub.maxAttempts;
   if (!more) return '<p class="rp-next">You have used all your attempts for this exam.</p>';
   return `<div class="lesson-foot"><a class="btn" href="${sub.lessonId ? `/learn#${esc(sub.courseId)}/${esc(sub.lessonId)}` : '#'}">${sub.lessonId ? 'Back to the lesson' : 'All exams'}</a><a class="btn ${passed ? '' : 'btn-ink'}" href="#${esc(sub.testId)}">${passed ? 'Take it again' : 'Try again'}</a></div>`;

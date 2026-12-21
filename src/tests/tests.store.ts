@@ -49,28 +49,28 @@ export class TestsStore {
     return new Map(rows.map((r) => [r.id as string, { title: r.title as string, active: !!r.active, lessons: (JSON.parse(r.lessons || '[]') as { id: string; title: string }[]).map(({ id, title }) => ({ id, title })) }]));
   }
 
-  /** What brand promoters learn from: shown lessons and scripts, for the AI to make practice questions with. */
-  async trainingTexts(): Promise<{ title: string; text: string }[]> {
-    const [courses, scripts] = await Promise.all([this.db.query('SELECT title, lessons FROM courses WHERE active = 1 ORDER BY created_at DESC, id LIMIT 200'), this.db.query('SELECT title, text FROM scripts WHERE active = 1 ORDER BY created_at DESC, id LIMIT 200')]);
-    return [
-      ...scripts.map((r) => ({ title: r.title as string, text: r.text as string })),
-      ...courses.flatMap((r) => (JSON.parse(r.lessons || '[]') as { title: string; body?: string }[]).map((l) => ({ title: `${r.title}: ${l.title}`, text: l.body ?? '' }))),
-    ];
+  /** A shown course with everything there is to read in it, for the AI to make practice questions with. */
+  async courseMaterial(id: string): Promise<{ id: string; title: string; lessonCount: number; text: string } | undefined> {
+    const [[course], scripts] = await Promise.all([
+      this.db.query('SELECT id, title, description, lessons FROM courses WHERE id = ? AND active = 1', [id]),
+      this.db.query('SELECT lesson_id, study_text FROM tests WHERE course_id = ? AND active = 1 AND practice_for IS NULL AND study_text IS NOT NULL', [id]),
+    ]);
+    if (!course) return undefined;
+    const lessons = JSON.parse(course.lessons || '[]') as { id: string; title: string; body?: string }[];
+    const text = [
+      `# ${course.title}\n${course.description ?? ''}`,
+      ...lessons.map((l) => [`## ${l.title}`, l.body ?? '', ...scripts.filter((s) => s.lesson_id === l.id).map((s) => s.study_text as string)].join('\n')),
+    ].map((t) => t.trim()).join('\n\n');
+    return { id: course.id as string, title: course.title as string, lessonCount: lessons.length, text };
   }
 
-  /** One BP's practice exams, newest first, with how the attempts went. */
-  async practicesOf(bpId: string) {
-    const [tests, attempts] = await Promise.all([this.db.query('SELECT * FROM tests WHERE practice_for = ? ORDER BY created_at DESC, id LIMIT 50', [bpId]), this.attemptsOfBp(bpId)]);
+  /** One BP's practice exams in a course, newest first, with how they went. */
+  async practicesOf(bpId: string, courseId: string) {
+    const [tests, attempts] = await Promise.all([this.db.query('SELECT * FROM tests WHERE practice_for = ? AND course_id = ? ORDER BY created_at DESC, id', [bpId, courseId]), this.attemptsOfBp(bpId)]);
     return tests.map(toTest).map((t) => {
-      const own = attempts.filter((a) => a.testId === t.id);
-      const done = own.filter((a) => a.status === 'done');
-      return { id: t.id, title: t.title, topic: t.description, createdAt: t.createdAt, questionCount: t.questions.length, lastId: own.at(-1)?.id, lastStatus: own.at(-1)?.status, best: done.length ? Math.max(...done.map((a) => a.percent ?? 0)) : undefined };
+      const last = attempts.filter((a) => a.testId === t.id).at(-1);
+      return { id: t.id, title: t.title, createdAt: t.createdAt, prompts: t.questions.map((q) => q.prompt), lastId: last?.id, lastStatus: last?.status, percent: last?.percent };
     });
-  }
-
-  async practicesSince(bpId: string, since: Date): Promise<number> {
-    const [row] = await this.db.query('SELECT COUNT(*) AS n FROM tests WHERE practice_for = ? AND created_at > ?', [bpId, since]);
-    return Number(row.n);
   }
 
   /** One BP's attempts at any exam, oldest first. */

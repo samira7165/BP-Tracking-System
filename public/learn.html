@@ -14,9 +14,7 @@
     <nav class="top-nav" aria-label="Main">
       <a href="/events">Events</a>
       <a href="/learn" aria-current="page">Learn</a>
-      <a href="/practice">Practice</a>
       <a href="/exams">Exams</a>
-      <a href="/">Record</a>
     </nav>
   </header>
 
@@ -86,6 +84,18 @@
           <p id="exam-status" class="exam-status" role="status"></p>
           <div id="exam-error" class="error hidden" role="alert"></div>
           <div id="exam-result" class="quiz-result hidden"></div>
+        </article>
+
+        <article id="practice" class="lesson panel-card hidden">
+          <p class="lesson-count">Practice</p>
+          <h2 class="lesson-title">Practise this course</h2>
+          <p class="learn-sub">The AI asks you 5 questions about this course: 3 multiple choice, 1 written and 1 video answer. It marks your answers and shows you good ones. Only you see the result.</p>
+          <div class="pr-foot">
+            <button id="pr-start" class="btn btn-mark" disabled>Start practice</button>
+            <span id="pr-left" class="muted" role="status"></span>
+          </div>
+          <p id="pr-error" class="error hidden" role="alert"></p>
+          <div id="pr-list"></div>
         </article>
 
         <article id="course-empty" class="lesson panel-card hidden">

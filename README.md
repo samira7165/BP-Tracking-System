@@ -33,7 +33,7 @@ Browser (record) ──upload──▶ NestJS ──▶ uploads/  (video saved)
    ```
 6. Open **http://localhost:3000/admin**, log in with `ADMIN_PASSWORD`, add your Gemini API key under **Settings**, and add a script.
 7. Open **http://localhost:3000/login** and create a brand promoter account. Approve it in the dashboard under **Promoters**, sign in, then
-   open **Record**, choose the script, turn on the camera, record and send.
+   press **Record** on the Events page, choose the script, turn on the camera, record and send.
 
 Use your own port if you changed `PORT` in `.env`.
 
@@ -70,10 +70,9 @@ the brand promoter to read before the test.
 
 ## Practice
 
-At **/practice** a brand promoter types what they want to practise and how many questions of each kind. The AI writes the
-questions from the shown courses and scripts, marks the answers and shows a good answer for each. Only the brand promoter
-sees their practice; it is not part of the exams, the dashboard or the Review page. `PRACTICE_DAILY_LIMIT` (default 10)
-limits how many each person can make in 24 hours.
+Every course on the Learn page has a **Practice** part. One button starts it: the AI writes 5 questions from the lessons of
+that course, marks the answers and shows a good answer for each. A brand promoter gets 3 practice exams per course
+(`PRACTICE_PER_COURSE`). Only they see their practice; it is not part of the exams, the dashboard or the Review page.
 
 ## Events
 

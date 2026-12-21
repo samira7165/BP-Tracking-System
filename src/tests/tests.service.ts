@@ -312,7 +312,7 @@ export class TestsService {
       status: sub.status,
       createdAt: sub.createdAt,
       submittedAt: sub.submittedAt,
-      courseId: test?.lessonId ? test.courseId : undefined,
+      courseId: test?.lessonId || test?.practiceFor ? test.courseId : undefined,
       lessonId: test?.lessonId,
       practice: sub.practice || undefined,
     };

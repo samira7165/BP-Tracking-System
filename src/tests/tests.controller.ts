@@ -87,26 +87,20 @@ export class TestsController {
   }
 }
 
-/** Exams the AI makes about what a brand promoter wants to practise. Answered through /api/test-submissions. */
+/** Exams the AI makes from a course, for one brand promoter. Answered through /api/test-submissions. */
 @Controller('practice')
 @UseGuards(BpGuard)
 export class PracticeController {
   constructor(private readonly practice: PracticeService) {}
 
   @Get()
-  list(@CurrentBp() bp: Bp | undefined) {
-    return this.practice.list(own(bp));
+  list(@Query('courseId') courseId: unknown, @CurrentBp() bp: Bp | undefined) {
+    return this.practice.list(own(bp), courseId);
   }
 
   @Post()
   create(@Body() body: Record<string, unknown>, @CurrentBp() bp: Bp | undefined) {
-    return this.practice.create(own(bp), body ?? {});
-  }
-
-  @Delete(':id')
-  @HttpCode(204)
-  async remove(@Param('id') id: string, @CurrentBp() bp: Bp | undefined) {
-    await this.practice.remove(own(bp), id);
+    return this.practice.create(own(bp), body?.courseId);
   }
 }
 

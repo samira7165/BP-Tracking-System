@@ -218,7 +218,7 @@ function showScript() {
   $('rec-goal').textContent = Pace.rangeLabel(t);
   applyMode();
   const takes = store.get('sc_take_counts', {});
-  $('eyebrow').textContent = `Practice · ${s.title} · Take ${(takes[s.id] || 0) + 1}`;
+  $('eyebrow').textContent = `Record · ${s.title} · Take ${(takes[s.id] || 0) + 1}`;
   render();
 }
 

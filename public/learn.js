@@ -42,7 +42,7 @@ function showError(message) {
   $('load-error').classList.toggle('hidden', !message);
 }
 
-// ---------- routing: #  |  #<course>  |  #<course>/<lesson>  |  #<course>/quiz ----------
+// ---------- routing: #  |  #<course>  |  #<course>/<lesson>  |  #<course>/quiz, exam or practice ----------
 async function route() {
   showError('');
   const [courseId, part] = location.hash.slice(1).split('/');
@@ -106,8 +106,9 @@ function showCourse(part) {
     if (part) return history.replaceState(null, '', `#${course.id}/${part}`), showCourse(part);
   }
   renderNav(part);
-  for (const id of ['lesson', 'quiz', 'exam', 'course-empty']) $(id).classList.add('hidden');
+  for (const id of ['lesson', 'quiz', 'exam', 'practice', 'course-empty']) $(id).classList.add('hidden');
   if (!lessons.length && !course.quiz.length && !course.exam) return $('course-empty').classList.remove('hidden');
+  if (part === 'practice' && lessons.length) return showPractice();
   if (part === 'exam' && course.exam) return showExam();
   if (part === 'quiz' && course.quiz.length) return showQuiz();
   const index = Math.max(0, lessons.findIndex((l) => l.id === part));
@@ -128,6 +129,7 @@ function renderNav(active) {
   $('lesson-nav').innerHTML =
     course.lessons.map((l, i) => item(`#${course.id}/${l.id}`, `<span>${i + 1}. ${esc(l.title)}${testNote(l.id)}</span>`, p.done.includes(l.id) ? 'done' : '', l.id === active)).join('') +
     (course.quiz.length ? item(`#${course.id}/quiz`, 'Quiz', p.passed ? 'done' : '', active === 'quiz') : '') +
+    (total ? item(`#${course.id}/practice`, 'Practice', '', active === 'practice') : '') +
     (course.exam ? item(`#${course.id}/exam`, 'Spoken exam', p.examPassed ? 'done' : '', active === 'exam') : '');
 }
 
@@ -283,11 +285,73 @@ function showResult(r) {
       .join('')}</ol>
     <div class="lesson-foot">
       <a class="btn" href="#">All courses</a>
-      ${r.passed ? (course.exam ? `<a class="btn btn-ink" href="#${course.id}/exam">Go to the spoken exam</a>` : '<a class="btn btn-ink" href="/">Record a script</a>') : '<button class="btn btn-ink" onclick="showQuiz()">Try again</button>'}
+      ${r.passed ? (course.exam ? `<a class="btn btn-ink" href="#${course.id}/exam">Go to the spoken exam</a>` : course.lessons.length ? `<a class="btn btn-ink" href="#${course.id}/practice">Practise this course</a>` : '') : '<button class="btn btn-ink" onclick="showQuiz()">Try again</button>'}
     </div>`;
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 window.showQuiz = showQuiz;
+
+// ---------- practice ----------
+const PRACTICE_STATE = { in_progress: 'Not sent yet', grading: 'Being checked', needs_review: 'Not marked yet' };
+
+async function showPractice() {
+  const { id } = course;
+  $('practice').classList.remove('hidden');
+  practiceError('');
+  $('pr-start').disabled = true;
+  $('pr-start').textContent = 'Start practice';
+  $('pr-left').textContent = '';
+  $('pr-list').innerHTML = '';
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  if (me.preview) return ($('pr-left').textContent = 'Only brand promoters can practise. You are signed in as admin.');
+  let p;
+  try {
+    p = await getJson(`/api/practice?courseId=${encodeURIComponent(id)}`);
+  } catch (e) {
+    return course?.id === id && practiceError(e.message);
+  }
+  if (course?.id !== id) return; // another course was opened meanwhile
+  const open = p.practices.some((x) => !x.lastId || x.lastStatus === 'in_progress');
+  $('pr-start').disabled = !open && !p.left;
+  $('pr-start').textContent = open ? 'Go on with my practice' : p.practices.length ? 'Start the next practice' : 'Start practice';
+  $('pr-left').textContent = p.left ? `${p.left} of ${p.limit} practice exams left` : open ? 'This is your last practice exam of this course' : `You have used all ${p.limit} practice exams of this course`;
+  $('pr-start').onclick = () => startPractice(id);
+  $('pr-list').innerHTML = p.practices.length
+    ? `<h3 class="exam-h3">My practice exams</h3><ul class="pr-list">${p.practices
+        .map((x, i) => {
+          const state = x.lastStatus === 'done' ? `<b>${Math.round(x.percent ?? 0)}%</b>` : PRACTICE_STATE[x.lastStatus] || 'Not started';
+          const sent = x.lastId && x.lastStatus !== 'in_progress';
+          return `<li><span>Practice ${p.practices.length - i}<small>${fmtDate(x.createdAt)}</small></span><span>${state}</span>${sent ? `<a class="btn" href="/exams#attempt/${esc(x.lastId)}">See the result</a>` : ''}</li>`;
+        })
+        .join('')}</ul>`
+    : '';
+}
+
+function practiceError(message) {
+  $('pr-error').textContent = message;
+  $('pr-error').classList.toggle('hidden', !message);
+}
+
+async function startPractice(courseId) {
+  const label = $('pr-start').textContent;
+  const left = $('pr-left').textContent;
+  practiceError('');
+  $('pr-start').disabled = true;
+  $('pr-start').textContent = 'One moment…';
+  $('pr-left').innerHTML = '<span class="tx-spinner" aria-hidden="true"></span> The AI is preparing your questions. This can take up to a minute.';
+  try {
+    const s = await getJson('/api/practice', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ courseId }) });
+    location.href = `/exams#attempt/${s.id}`;
+  } catch (e) {
+    practiceError(e.message);
+    $('pr-start').disabled = false;
+    $('pr-start').textContent = label;
+    $('pr-left').textContent = left;
+  }
+}
+
+// Coming back with the browser's Back button: show the new state, not the one from before
+window.addEventListener('pageshow', (e) => e.persisted && me && route());
 
 bpReady.then((bp) => {
   me = bp;

@@ -810,16 +810,17 @@ details.study .study-text { margin-top: 12px; }
 .ans-guide h4 + ul, .ans-guide h4 + p { margin-bottom: 8px; }
 
 /* ---------- practice ---------- */
-.pr-form { margin-top: 20px; max-width: 760px; display: grid; gap: 16px; }
-.pr-form textarea { min-height: 96px; resize: vertical; line-height: 1.6; }
-.pr-counts { border: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 16px; }
-.pr-counts legend { padding: 0; font-weight: 600; margin-bottom: 8px; }
-.pr-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.pr-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin: 20px 0; }
 .pr-foot .tx-spinner { display: inline-block; vertical-align: -5px; }
-.pr-item { display: grid; gap: 12px; }
-@media (max-width: 640px) { .pr-counts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.pr-list { list-style: none; margin-top: 8px; }
+.pr-list li { display: flex; align-items: center; gap: 8px 16px; min-height: 62px; padding: 8px 0; border-top: 1px solid var(--line-soft); }
+.pr-list li > span:first-child { flex: 1; }
+.pr-list small { display: block; color: var(--ink-2); }
 
 /* ---------- events ---------- */
+.ev-record { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; max-width: 760px; margin: 20px 0; }
+.ev-record h2 { font-size: 1.2rem; }
+.ev-record > div { flex: 1 1 240px; }
 .ev-group { margin: 26px 0 12px; font-size: 1.3rem; }
 .ev-list { list-style: none; display: grid; gap: 16px; max-width: 760px; }
 .ev-card { display: grid; gap: 12px; }
