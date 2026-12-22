@@ -67,7 +67,7 @@ window.addEventListener('hashchange', () => me && route());
 async function showList() {
   $('view-course').classList.add('hidden');
   $('view-list').classList.remove('hidden');
-  document.title = 'Learn | Script Checker';
+  document.title = 'Learn | FieldReady';
   let list, exams;
   try {
     // The exams only add numbers to this page: without them it still works

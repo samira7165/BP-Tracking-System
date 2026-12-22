@@ -108,7 +108,7 @@ ins { text-decoration: none; background: var(--hl); color: var(--on-hl); padding
 /* ---------- shared pieces ---------- */
 .wordmark { display: inline-flex; align-items: center; gap: .6em; font-size: 1.1rem; font-weight: 700; line-height: 1.2; white-space: nowrap; }
 .wordmark::before { content: ""; flex: none; width: 1.15em; height: 1.15em; background: var(--blue); border-radius: 4px; }
-.wordmark mark { margin-left: -.35em; }
+.wordmark mark { margin-left: -.6em; } /* one word: FieldReady */
 
 .icon { width: 1.2em; height: 1.2em; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 4px 18px; font: inherit; font-size: .95rem; font-weight: 600; line-height: 1.2; color: var(--ink); text-decoration: none; background: var(--paper); border: 1px solid var(--btn-line); border-radius: var(--r-btn); cursor: pointer; white-space: nowrap; transition: background-color .15s, border-color .15s; }

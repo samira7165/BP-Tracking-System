@@ -1,4 +1,4 @@
-# Script Checker (NestJS)
+# FieldReady (NestJS)
 
 Checks that brand promoters (BPs) present a brand correctly. An admin writes the scripts → BPs read and record them in the browser → it's saved on the server → speech is converted to text →
 AI checks if what was said matches the script → you get a report.
