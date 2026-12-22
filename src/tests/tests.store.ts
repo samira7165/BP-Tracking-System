@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { basename } from 'path';
 import { DatabaseService, Row } from '../database/database.service';
+import { audienceFromRow, CourseAudience } from '../courses/course-audience';
 import { Test, TestAnswer, TestSubmission } from './test.types';
 
 const num = (v: unknown) => (v === null || v === undefined ? undefined : Number(v));
@@ -44,15 +45,15 @@ export class TestsStore {
   }
 
   /** Titles of courses and their lessons, to say which lesson a test belongs to. */
-  async courseOutlines(): Promise<Map<string, { title: string; active: boolean; lessons: { id: string; title: string }[] }>> {
-    const rows = await this.db.query('SELECT id, title, active, lessons FROM courses');
-    return new Map(rows.map((r) => [r.id as string, { title: r.title as string, active: !!r.active, lessons: (JSON.parse(r.lessons || '[]') as { id: string; title: string }[]).map(({ id, title }) => ({ id, title })) }]));
+  async courseOutlines(): Promise<Map<string, { title: string; active: boolean; audience?: CourseAudience; lessons: { id: string; title: string }[] }>> {
+    const rows = await this.db.query('SELECT id, title, active, audience, lessons FROM courses');
+    return new Map(rows.map((r) => [r.id as string, { title: r.title as string, active: !!r.active, audience: audienceFromRow(r.audience), lessons: (JSON.parse(r.lessons || '[]') as { id: string; title: string }[]).map(({ id, title }) => ({ id, title })) }]));
   }
 
   /** A shown course with everything there is to read in it, for the AI to make practice questions with. */
-  async courseMaterial(id: string): Promise<{ id: string; title: string; lessonCount: number; text: string } | undefined> {
+  async courseMaterial(id: string): Promise<{ id: string; title: string; lessonCount: number; text: string; audience?: CourseAudience } | undefined> {
     const [[course], scripts] = await Promise.all([
-      this.db.query('SELECT id, title, description, lessons FROM courses WHERE id = ? AND active = 1', [id]),
+      this.db.query('SELECT id, title, description, audience, lessons FROM courses WHERE id = ? AND active = 1', [id]),
       this.db.query('SELECT lesson_id, study_text FROM tests WHERE course_id = ? AND active = 1 AND practice_for IS NULL AND study_text IS NOT NULL', [id]),
     ]);
     if (!course) return undefined;
@@ -61,7 +62,7 @@ export class TestsStore {
       `# ${course.title}\n${course.description ?? ''}`,
       ...lessons.map((l) => [`## ${l.title}`, l.body ?? '', ...scripts.filter((s) => s.lesson_id === l.id).map((s) => s.study_text as string)].join('\n')),
     ].map((t) => t.trim()).join('\n\n');
-    return { id: course.id as string, title: course.title as string, lessonCount: lessons.length, text };
+    return { id: course.id as string, title: course.title as string, lessonCount: lessons.length, text, audience: audienceFromRow(course.audience) };
   }
 
   /** One BP's practice exams in a course, newest first, with how they went. */

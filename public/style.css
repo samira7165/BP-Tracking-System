@@ -1043,3 +1043,21 @@ a.st-warn { color: var(--warn); text-decoration: underline; text-underline-offse
   .et-n { width: 40px; height: 40px; }
 }
 .ev-test-more[hidden] { display: none; }
+
+/* ---------- Course: who can see it ---------- */
+.aud-mode { border: 0; margin: 0 0 6px; padding: 0; display: grid; gap: 10px; }
+.aud-pick h3 { font-size: .98rem; margin: 18px 0 8px; }
+.aud-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.aud-chip { position: relative; display: inline-flex; }
+.aud-chip input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.aud-chip span { display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px; border: 1px solid var(--btn-line); border-radius: 999px; background: var(--paper); font-size: .92rem; }
+.aud-chip input:checked + span { background: var(--blue); border-color: var(--blue); color: #fff; }
+.aud-chip input:checked + span::before { content: '✓'; margin-right: 6px; font-weight: 700; }
+.aud-chip input:focus-visible + span { outline: 3px solid var(--blue); outline-offset: 2px; }
+.aud-districts { display: grid; gap: 6px; }
+.aud-districts details { border: 1px solid var(--line); border-radius: var(--r-box); padding: 0 12px; }
+.aud-districts summary { min-height: 44px; display: flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 600; }
+.aud-districts details[open] { padding-bottom: 12px; }
+.aud-people { list-style: none; display: grid; gap: 6px; margin: 0 0 12px; padding: 0; }
+.aud-people li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 12px; border-radius: var(--r); background: var(--bg); }
+.aud-summary { margin: 14px 0 0; }

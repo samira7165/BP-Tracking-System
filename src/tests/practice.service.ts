@@ -2,6 +2,7 @@ import { BadRequestException, ForbiddenException, HttpException, HttpStatus, Inj
 import { randomUUID } from 'crypto';
 import { Bp } from '../bps/bp.types';
 import { QuestionGeneratorService } from './question-generator.service';
+import { canSee } from '../courses/course-audience';
 import { Test } from './test.types';
 import { TestsService } from './tests.service';
 import { TestsStore } from './tests.store';
@@ -39,14 +40,14 @@ export class PracticeService {
     return Number.isInteger(n) && n > 0 ? n : DEFAULT_PER_COURSE;
   }
 
-  private async course(id: unknown) {
+  private async course(id: unknown, bp: Bp) {
     const course = typeof id === 'string' && id ? await this.store.courseMaterial(id) : undefined;
-    if (!course) throw new NotFoundException('This course is not open (any more).');
+    if (!course || !canSee(course.audience, bp)) throw new NotFoundException('This course is not open (any more).');
     return course;
   }
 
   async list(bp: Bp, courseId: unknown) {
-    const course = await this.course(courseId);
+    const course = await this.course(courseId, bp);
     const practices = await this.store.practicesOf(bp.id, course.id);
     return { limit: this.limit, left: Math.max(0, this.limit - practices.length), practices };
   }
@@ -55,7 +56,7 @@ export class PracticeService {
   async create(bp: Bp, courseId: unknown, kind: unknown = 'all') {
     if (typeof kind !== 'string' || !Object.keys(KINDS).includes(kind)) throw new BadRequestException('Choose multiple choice, written, video or all three.');
     const counts = KINDS[kind as keyof typeof KINDS];
-    const course = await this.course(courseId);
+    const course = await this.course(courseId, bp);
     if (!course.lessonCount) throw new BadRequestException('This course has no lessons to practise yet.');
     if (this.busy.has(bp.id)) throw new HttpException('Your questions are already being made. Wait a moment.', HttpStatus.TOO_MANY_REQUESTS);
     this.busy.add(bp.id);

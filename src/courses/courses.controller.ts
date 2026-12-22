@@ -27,25 +27,25 @@ export class CoursesController {
   constructor(private readonly courses: CoursesService) {}
 
   @Get()
-  list() {
-    return this.courses.listActive();
+  list(@CurrentBp() bp: Bp | undefined) {
+    return this.courses.listActive(bp);
   }
 
   @Get(':id')
-  get(@Param('id') id: string) {
-    return this.courses.forLearner(id);
+  get(@Param('id') id: string, @CurrentBp() bp: Bp | undefined) {
+    return this.courses.forLearner(id, bp);
   }
 
   @Get(':id/lessons/:lessonId/video')
-  async video(@Param('id') id: string, @Param('lessonId') lessonId: string, @Res() res: Response) {
-    const v = await this.courses.videoFile(id, lessonId, true);
+  async video(@Param('id') id: string, @Param('lessonId') lessonId: string, @Res() res: Response, @CurrentBp() bp: Bp | undefined) {
+    const v = await this.courses.videoFile(id, lessonId, true, bp);
     res.type(v.mime);
     res.sendFile(v.path, (e) => e && !res.headersSent && res.sendStatus(404));
   }
 
   @Post(':id/attempts')
   submit(@Param('id') id: string, @Body() body: { bpName?: unknown; answers?: unknown }, @CurrentBp() bp: Bp | undefined) {
-    return this.courses.submit(id, bp?.name ?? body?.bpName, body?.answers, bp?.id);
+    return this.courses.submit(id, bp?.name ?? body?.bpName, body?.answers, bp?.id, bp);
   }
 }
 

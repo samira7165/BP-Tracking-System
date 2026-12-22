@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { DatabaseService, Row } from '../database/database.service';
 import { Attempt, Course } from './course.types';
+import { audienceFromRow } from './course-audience';
 import { ExamConfig } from './exam.types';
 
 export const NO_EXAM: ExamConfig = { enabled: false, task: '', points: [], passMark: 70, showResults: true };
@@ -77,6 +78,7 @@ const toRow = (c: Course): Row => ({
   title: c.title,
   description: c.description,
   active: c.active ? 1 : 0,
+  audience: c.audience ? JSON.stringify(c.audience) : null,
   pass_mark: c.passMark,
   lessons: JSON.stringify(c.lessons),
   quiz: JSON.stringify(c.quiz),
@@ -89,6 +91,7 @@ const toCourse = (row: Row): Course => ({
   title: row.title,
   description: row.description ?? '',
   active: !!row.active,
+  audience: audienceFromRow(row.audience),
   passMark: row.pass_mark,
   lessons: JSON.parse(row.lessons || '[]'),
   quiz: JSON.parse(row.quiz || '[]'),

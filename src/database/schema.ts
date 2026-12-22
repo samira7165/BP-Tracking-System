@@ -13,6 +13,7 @@ export const ADDED_COLUMNS: [string, string, string][] = [
   ['recordings', 'keywords_total', "TINYINT UNSIGNED NULL AFTER keywords_said"],
   ['recordings', 'media', "VARCHAR(10) NOT NULL DEFAULT 'video' COMMENT 'video or audio, copied from the script' AFTER script_keywords"],
   ['courses', 'exam', "LONGTEXT NULL COMMENT 'Spoken exam settings, JSON' AFTER quiz"],
+  ['courses', 'audience', "TEXT NULL COMMENT 'Who sees it, JSON (divisions, districts, bpIds); NULL = everyone' AFTER active"],
   // Whose it is; empty for everything sent before there were accounts
   ['recordings', 'bp_id', "CHAR(36) NULL COMMENT 'Account of the brand promoter' AFTER bp_name"],
   ['course_attempts', 'bp_id', "CHAR(36) NULL COMMENT 'Account of the brand promoter' AFTER bp_name"],

@@ -6,6 +6,7 @@ import { ANSWER_DIR, STUDY_DIR } from '../common/paths';
 import { Bp } from '../bps/bp.types';
 import { FRAME_COUNT, GradingService, framePath } from './grading.service';
 import { readSource } from '../common/read-source';
+import { canSee } from '../courses/course-audience';
 import { isDistrictOf } from './regions';
 import { QuestionType, ShowResults, Test, TestAnswer, TestQuestion, TestSubmission, VIDEO_CHECKS, VideoCheck } from './test.types';
 import { TestsStore } from './tests.store';
@@ -133,8 +134,8 @@ export class TestsService {
     return test;
   }
 
-  async studyFilePath(id: string, onlyOpen: boolean) {
-    const test = onlyOpen ? await this.openTest(id) : await this.getTest(id);
+  async studyFilePath(id: string, onlyOpen: boolean, bp?: Bp) {
+    const test = onlyOpen ? await this.openTest(id, bp) : await this.getTest(id);
     if (!test.studyFile) throw new NotFoundException('This test has no script file.');
     return { path: join(STUDY_DIR, test.studyFile.file), mime: 'application/pdf' };
   }
@@ -156,7 +157,7 @@ export class TestsService {
     };
     if (!courseId) return tests.filter((t) => !t.lessonId).map(withMine);
     const course = courses?.get(courseId);
-    if (!course?.active) return [];
+    if (!course?.active || !canSee(course.audience, bp)) return [];
     return tests.filter((t) => t.courseId === courseId && course.lessons.some((l) => l.id === t.lessonId)).map(withMine);
   }
 
@@ -172,7 +173,7 @@ export class TestsService {
     let open = test?.practiceFor ? test.practiceFor === bp?.id : !!test?.active;
     if (test?.active && test.lessonId) {
       const course = (await this.store.courseOutlines()).get(test.courseId ?? '');
-      open = !!course?.active && course.lessons.some((l) => l.id === test.lessonId);
+      open = !!course?.active && canSee(course.audience, bp) && course.lessons.some((l) => l.id === test.lessonId);
     }
     if (!test || !open) throw new NotFoundException('This exam is not open (any more).');
     return test;

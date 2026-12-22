@@ -31,7 +31,7 @@ async function showCourses() {
               <td data-l="Quiz" class="num">${c.questionCount ? `${c.questionCount} question${c.questionCount === 1 ? '' : 's'}` : '–'}</td>
               <td data-l="Exam">${c.hasExam ? 'Spoken exam' : '–'}</td>
               <td data-l="Passed" class="num">${c.passedBps} BP${c.passedBps === 1 ? '' : 's'} <span class="result busy">(${c.attempts} tr${c.attempts === 1 ? 'y' : 'ies'})</span></td>
-              <td data-l="Brand promoters"><span class="state ${c.active ? 'on' : ''}">${c.active ? 'Shown' : 'Hidden'}</span></td>
+              <td data-l="Brand promoters"><span class="state ${c.active ? 'on' : ''}">${c.active ? (c.audience ? 'Shown to some' : 'Shown to all') : 'Hidden'}</span></td>
               <td class="cell-actions">
                 <a class="link" href="#courses/${c.id}">Edit</a>
                 <a class="link" href="/learn#${c.id}" target="_blank">Preview</a>
@@ -70,7 +70,7 @@ window.deleteCourse = async (id) => {
 async function openCourse(id) {
   $('course-editor').innerHTML = '<p class="empty">Loading…</p>';
   try {
-    const [course, attempts, exams, tests] = await Promise.all([api(`${ADMIN_COURSES}/${id}`), api(`${ADMIN_COURSES}/${id}/attempts`), api(`${ADMIN_COURSES}/${id}/exams`), api('/api/admin/tests')]);
+    const [course, attempts, exams, tests] = await Promise.all([api(`${ADMIN_COURSES}/${id}`), api(`${ADMIN_COURSES}/${id}/attempts`), api(`${ADMIN_COURSES}/${id}/exams`), api('/api/admin/tests'), loadBps().catch(() => []), regionsList()]);
     course._exams = exams;
     course._tests = tests.filter((t) => t.courseId === id && t.lessonId);
     editingCourse = course;
@@ -140,6 +140,8 @@ function renderEditor(attempts) {
         <label class="check"><input type="checkbox" id="ce-active" ${c.active ? 'checked' : ''} /> Show to brand promoters</label>
       </div>
     </form>
+
+    <section class="panel" id="ce-audience" aria-labelledby="aud-title"></section>
 
     <section class="panel">
       <div class="panel-head"><h2>Lessons</h2><button type="button" class="btn" onclick="addLesson()">${icon('plus')}Add lesson</button></div>
@@ -218,6 +220,113 @@ function renderEditor(attempts) {
       <button type="button" class="btn btn-mark" id="btn-save-course" onclick="saveCourse()">Save course</button>
     </div>`;
   $('course-editor').oninput = () => setDirty();
+  renderAudience();
+}
+
+// ---------- who can see the course ----------
+const audienceOf = () => editingCourse.audience || (editingCourse.audience = { divisions: [], districts: [], bpIds: [] });
+const approvedBps = () => bpList.filter((b) => b.status === 'approved');
+
+/** Who sees it with these choices; null audience = everyone. */
+function audienceSees(a, b) {
+  return !a || a.divisions.includes(b.division) || a.districts.includes(`${b.division}/${b.district}`) || a.bpIds.includes(b.id);
+}
+
+function renderAudience() {
+  const el = $('ce-audience');
+  if (!el) return;
+  const c = editingCourse;
+  const some = !!c.audience;
+  const a = c.audience || { divisions: [], districts: [], bpIds: [] };
+  const regions = tRegions || {};
+  const chip = (name, value, on, label) => `<label class="aud-chip"><input type="checkbox" name="${name}" value="${esc(value)}" ${on ? 'checked' : ''} /><span>${esc(label)}</span></label>`;
+  const people = a.bpIds.map((id) => bpList.find((b) => b.id === id)).filter(Boolean);
+  el.innerHTML = `
+    <div class="panel-head"><h2 id="aud-title">Who can see this course</h2><p class="key-status" id="aud-count"></p></div>
+    <fieldset class="aud-mode"><legend class="sr">Who can see this course</legend>
+      <label class="check"><input type="radio" name="aud-mode" value="all" ${some ? '' : 'checked'} /> Every brand promoter</label>
+      <label class="check"><input type="radio" name="aud-mode" value="some" ${some ? 'checked' : ''} /> Only the ones I choose</label>
+    </fieldset>
+    <div class="aud-pick" ${some ? '' : 'hidden'}>
+      <p class="panel-text">A brand promoter sees the course when their division, their district or they themselves are chosen.</p>
+      <h3>Divisions</h3>
+      <div class="aud-chips">${Object.keys(regions).map((d) => chip('aud-division', d, a.divisions.includes(d), d)).join('')}</div>
+      <h3>Districts</h3>
+      <div class="aud-districts">${Object.entries(regions)
+        .map(([d, list]) => {
+          const n = list.filter((x) => a.districts.includes(`${d}/${x}`)).length;
+          return `<details${n ? ' open' : ''}><summary>${esc(d)}${n ? ` <small class="muted">${n} chosen</small>` : ''}</summary><div class="aud-chips">${list.map((x) => chip('aud-district', `${d}/${x}`, a.districts.includes(`${d}/${x}`), x)).join('')}</div></details>`;
+        })
+        .join('')}</div>
+      <h3>Brand promoters</h3>
+      ${people.length ? `<ul class="aud-people">${people.map((b) => `<li><span>${esc(b.name)} <small class="muted">${esc(b.district)}</small></span><button type="button" class="link link-danger" onclick="audiencePerson('${esc(b.id)}', false)">Remove<span class="sr"> ${esc(b.name)}</span></button></li>`).join('')}</ul>` : ''}
+      <div class="field"><label for="aud-search">Add a brand promoter</label><input id="aud-search" type="search" autocomplete="off" placeholder="Type a name, mobile or district" /></div>
+      <ul id="aud-found" class="ev-found"></ul>
+    </div>
+    <p class="aud-summary" id="aud-summary" aria-live="polite"></p>`;
+  el.onchange = (x) => {
+    const t = x.target;
+    if (t.name === 'aud-mode') {
+      c.audience = t.value === 'some' ? { divisions: [], districts: [], bpIds: [] } : null;
+      setDirty();
+      renderAudience();
+      if (c.audience) el.querySelector('.aud-chip input')?.focus();
+      return;
+    }
+    const key = t.name === 'aud-division' ? 'divisions' : t.name === 'aud-district' ? 'districts' : null;
+    if (!key) return;
+    const list = audienceOf()[key];
+    if (t.checked) list.includes(t.value) || list.push(t.value);
+    else list.splice(list.indexOf(t.value), 1);
+    setDirty();
+    audienceSummary();
+  };
+  if ($('aud-search')) {
+    $('aud-search').oninput = (x) => {
+      x.stopPropagation(); // searching is not a change to the course
+      findAudiencePeople();
+    };
+    $('aud-search').onkeydown = (x) => {
+      if (x.key === 'Enter') x.preventDefault(); // Enter must not do anything else here
+    };
+    findAudiencePeople();
+  }
+  audienceSummary();
+}
+
+function findAudiencePeople() {
+  const a = editingCourse.audience || { bpIds: [] };
+  const text = $('aud-search').value.trim().toLowerCase();
+  const free = approvedBps().filter((b) => !a.bpIds.includes(b.id));
+  const found = text ? free.filter((b) => `${b.name} ${b.phone} ${b.district} ${b.division}`.toLowerCase().includes(text)) : [];
+  $('aud-found').innerHTML = !text
+    ? ''
+    : found.length
+      ? found.slice(0, 6).map((b) => `<li><button type="button" class="btn" onclick="audiencePerson('${esc(b.id)}', true)">${icon('plus')}${esc(b.name)} <small class="muted">${esc(b.district)}</small></button></li>`).join('') + (found.length > 6 ? `<li class="muted">and ${found.length - 6} more: type more to narrow it down</li>` : '')
+      : '<li class="muted">Nobody found.</li>';
+}
+
+window.audiencePerson = (id, add) => {
+  const a = audienceOf();
+  if (add) a.bpIds.includes(id) || a.bpIds.push(id);
+  else a.bpIds.splice(a.bpIds.indexOf(id), 1);
+  setDirty();
+  renderAudience();
+  if (add) $('aud-search').focus();
+};
+
+/** How many approved brand promoters see the course with the current choices. */
+function audienceSummary() {
+  const all = approvedBps();
+  const a = editingCourse.audience;
+  const sees = all.filter((b) => audienceSees(a, b));
+  const nothing = a && !a.divisions.length && !a.districts.length && !a.bpIds.length;
+  $('aud-count').textContent = a ? `${sees.length} of ${all.length}` : '';
+  $('aud-summary').innerHTML = nothing
+    ? '<span class="bad-text">Choose at least one division, district or brand promoter.</span>'
+    : !a
+      ? `All ${all.length} brand promoter${all.length === 1 ? '' : 's'} can see this course${editingCourse.active ? '' : ' once you show it'}.`
+      : `${sees.length} of ${all.length} brand promoters can see this course${editingCourse.active ? '' : ' once you show it'}${sees.length && sees.length <= 8 ? `: ${sees.map((b) => esc(b.name)).join(', ')}` : ''}. New brand promoters in the chosen places see it too.`;
 }
 
 /** The tests of one lesson, with a button to make one. */
@@ -266,6 +375,7 @@ window.saveCourse = async () => {
         description: c.description,
         passMark: c.passMark,
         active: c.active,
+        audience: c.audience || { everyone: true },
         lessons: c.lessons.map((l) => ({ id: l.id, title: l.title, body: l.body, youtube: youtubeLink(l) })),
         quiz: c.quiz,
         exam: c.exam,

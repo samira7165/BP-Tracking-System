@@ -1,3 +1,4 @@
+import { CourseAudience } from './course-audience';
 import { ExamConfig } from './exam.types';
 
 export interface LessonVideo {
@@ -30,6 +31,8 @@ export interface Course {
   description: string;
   /** Only active courses are shown to brand promoters */
   active: boolean;
+  /** Who sees it; empty = everyone */
+  audience?: CourseAudience;
   /** Percent needed to pass the quiz */
   passMark: number;
   lessons: Lesson[];

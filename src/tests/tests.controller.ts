@@ -77,8 +77,8 @@ export class TestsController {
 
   /** The reference script as a PDF, to read. */
   @Get(':id/script-file')
-  async scriptFile(@Param('id') id: string, @Res() res: Response) {
-    send(res, await this.tests.studyFilePath(id, true));
+  async scriptFile(@Param('id') id: string, @Res() res: Response, @CurrentBp() bp: Bp | undefined) {
+    send(res, await this.tests.studyFilePath(id, true, bp));
   }
 
   @Post(':id/start')

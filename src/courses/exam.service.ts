@@ -7,13 +7,14 @@ import { friendlyGeminiError } from '../common/gemini';
 import { JobQueue } from '../common/job-queue';
 import { EXAM_DIR, SNAPSHOT_DIR } from '../common/paths';
 import { RetakeError } from '../common/retake-error';
+import { Bp } from '../bps/bp.types';
+import { canSee } from './course-audience';
 import { SettingsService } from '../settings/settings.service';
 import { AudioExtractorService } from '../transcription/audio-extractor.service';
 import { TranscriptionService } from '../transcription/transcription.service';
 import { reviewExam, speechStats } from './exam-review';
 import { ExamAttempt } from './exam.types';
 import { ExamStore } from './exam.store';
-import { Bp } from '../bps/bp.types';
 import { mayOpen } from '../bps/bp.guard';
 import { CoursesStore } from './courses.store';
 
@@ -61,10 +62,10 @@ export class ExamService implements OnApplicationBootstrap, OnModuleDestroy {
     }
   }
 
-  async create(courseId: string, bpName: unknown, file: Express.Multer.File, bpId?: string) {
+  async create(courseId: string, bpName: unknown, file: Express.Multer.File, bpId?: string, bp?: Bp) {
     try {
       const course = await this.courses.get(courseId);
-      if (!course?.active || !course.exam?.enabled) throw new NotFoundException('This course has no exam.');
+      if (!course?.active || !course.exam?.enabled || !canSee(course.audience, bp)) throw new NotFoundException('This course has no exam.');
       const name = typeof bpName === 'string' ? bpName.trim() : '';
       if (!name) throw new BadRequestException('Enter your name first.');
       if (name.length > 100) throw new BadRequestException('Your name can be at most 100 characters.');

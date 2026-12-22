@@ -46,7 +46,7 @@ export class ExamController {
   @UseInterceptors(examUpload)
   submit(@Param('courseId') courseId: string, @UploadedFile() file: Express.Multer.File, @Body() body: { bpName?: unknown }, @CurrentBp() bp: Bp | undefined) {
     if (!file) throw new BadRequestException('Record or choose a video first.');
-    return this.exams.create(courseId, bp?.name ?? body?.bpName, file, bp?.id);
+    return this.exams.create(courseId, bp?.name ?? body?.bpName, file, bp?.id, bp);
   }
 
   @Get(':id')

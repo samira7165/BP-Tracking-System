@@ -5,6 +5,8 @@ import { basename, join } from 'path';
 import { LESSON_DIR } from '../common/paths';
 import { Attempt, Course, Lesson, Question } from './course.types';
 import { CoursesStore, NO_EXAM } from './courses.store';
+import { Bp } from '../bps/bp.types';
+import { canSee, parseAudience } from './course-audience';
 import { ExamConfig } from './exam.types';
 import { ExamService } from './exam.service';
 
@@ -17,6 +19,7 @@ export interface CourseInput {
   title?: unknown;
   description?: unknown;
   active?: unknown;
+  audience?: unknown;
   passMark?: unknown;
   lessons?: unknown;
   quiz?: unknown;
@@ -39,6 +42,7 @@ export class CoursesService {
       title: c.title,
       description: c.description,
       active: c.active,
+      audience: c.audience,
       lessonCount: c.lessons.length,
       questionCount: c.quiz.length,
       hasExam: c.exam.enabled,
@@ -112,6 +116,7 @@ export class CoursesService {
       title: text(input.title, 'title', LIMITS.title, true),
       description: text(input.description ?? '', 'description', LIMITS.description),
       active: input.active === undefined ? old.active : input.active === true,
+      audience: input.audience === undefined ? old.audience : parseAudience(input.audience),
       passMark,
       lessons,
       quiz,
@@ -164,9 +169,9 @@ export class CoursesService {
   }
 
   /** A lesson video's file on disk, for streaming. */
-  async videoFile(id: string, lessonId: string, onlyActive: boolean) {
+  async videoFile(id: string, lessonId: string, onlyActive: boolean, bp?: Bp) {
     const course = await this.get(id);
-    if (onlyActive && !course.active) throw new NotFoundException();
+    if (onlyActive && (!course.active || !canSee(course.audience, bp))) throw new NotFoundException();
     const video = course.lessons.find((l) => l.id === lessonId)?.video;
     if (!video) throw new NotFoundException('This lesson has no video.');
     return { path: join(LESSON_DIR, basename(video.file)), mime: video.mime };
@@ -174,16 +179,16 @@ export class CoursesService {
 
   // ---------- brand promoter side ----------
 
-  async listActive() {
+  async listActive(bp?: Bp) {
     return (await this.store.all())
-      .filter((c) => c.active)
+      .filter((c) => c.active && canSee(c.audience, bp))
       .map((c) => ({ id: c.id, title: c.title, description: c.description, lessonCount: c.lessons.length, questionCount: c.quiz.length, hasExam: c.exam.enabled, passMark: c.passMark, updatedAt: c.updatedAt }));
   }
 
   /** The course for learning. The right answers are not included. */
-  async forLearner(id: string) {
+  async forLearner(id: string, bp?: Bp) {
     const c = await this.get(id);
-    if (!c.active) throw new NotFoundException('This course is not available.');
+    if (!c.active || !canSee(c.audience, bp)) throw new NotFoundException('This course is not available.');
     return {
       id: c.id,
       title: c.title,
@@ -203,9 +208,9 @@ export class CoursesService {
   }
 
   /** Marks a quiz on the server, saves the result and says which answers were right. */
-  async submit(id: string, bpName: unknown, answers: unknown, bpId?: string) {
+  async submit(id: string, bpName: unknown, answers: unknown, bpId?: string, bp?: Bp) {
     const c = await this.get(id);
-    if (!c.active) throw new NotFoundException('This course is not available.');
+    if (!c.active || !canSee(c.audience, bp)) throw new NotFoundException('This course is not available.');
     if (!c.quiz.length) throw new BadRequestException('This course has no quiz.');
     const name = text(bpName, 'your name', LIMITS.name, true);
     if (!Array.isArray(answers) || answers.length !== c.quiz.length) throw new BadRequestException('Answer every question.');
