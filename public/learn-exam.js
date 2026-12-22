@@ -179,6 +179,7 @@ function watchExam(id) {
       return examError(r.message);
     }
     showExamResult(r);
+    if (r.result?.passed) window.celebrate?.($('exam-result'));
   };
   tick();
 }

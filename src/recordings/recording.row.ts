@@ -10,6 +10,7 @@ export interface RecordingSummary {
   speaker?: string;
   eventId?: string;
   eventTitle?: string;
+  purpose?: 'readiness' | 'live';
   durationSec?: number;
   createdAt: string;
   status: RecordingStatus;
@@ -30,6 +31,7 @@ export function recordingToRow(rec: Partial<Recording>): Row {
   if (has('speaker')) row.bp_name = rec.speaker ?? null;
   if (has('bpId')) row.bp_id = rec.bpId ?? null;
   if (has('eventId')) row.event_id = rec.eventId ?? null;
+  if (has('purpose')) row.purpose = rec.purpose ?? null;
   if (has('scriptId')) row.script_id = rec.scriptId ?? null;
   if (has('title')) row.script_title = rec.title ?? null;
   if (has('status')) row.status = rec.status;
@@ -80,6 +82,7 @@ export function rowToRecording(row: Row): Recording {
     bpId: row.bp_id ?? undefined,
     eventId: row.event_id ?? undefined,
     eventTitle: row.event_title ?? undefined,
+    purpose: row.purpose ?? undefined,
     createdAt: row.created_at.toISOString(),
     updatedAt: row.updated_at.toISOString(),
     status: row.status,
@@ -119,6 +122,7 @@ export function rowToSummary(row: Row): RecordingSummary {
     speaker: row.bp_name ?? undefined,
     eventId: row.event_id ?? undefined,
     eventTitle: row.event_title ?? undefined,
+    purpose: row.purpose ?? undefined,
     durationSec: row.duration_sec === null ? undefined : Number(row.duration_sec),
     createdAt: row.created_at.toISOString(),
     status: row.status,

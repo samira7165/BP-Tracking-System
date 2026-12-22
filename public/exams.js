@@ -50,8 +50,9 @@ function showError(id, message) {
 }
 
 function show(view) {
-  for (const v of ['list', 'start', 'take', 'result']) $('view-' + v).classList.toggle('hidden', v !== view);
+  for (const v of ['list', 'start', 'take', 'result', 'event']) $('view-' + v).classList.toggle('hidden', v !== view);
   if (view !== 'result') clearTimeout(pollId);
+  if (view !== 'event') clearTimeout(eventPoll);
 }
 
 // ---------- navigation: #, #<testId>, #attempt/<id> ----------
@@ -60,6 +61,7 @@ async function route() {
   const [a, b] = location.hash.slice(1).split('/');
   try {
     if (a === 'attempt' && b) return openAttempt(b);
+    if (a === 'event' && b) return openEventTest(b);
     if (a) return openStart(a);
     return showList();
   } catch (e) {
@@ -71,7 +73,9 @@ window.addEventListener('hashchange', () => me && route());
 async function showList() {
   show('list');
   setNav(false);
-  tests = await call(`${API}/tests`);
+  const [list, events] = await Promise.all([call(`${API}/tests`), call('/api/events').catch(() => [])]);
+  tests = list;
+  renderEventTests(events.filter((e) => e.test && (e.endsOn >= todayHere() || e.task.checkedInAt)));
   const el = $('test-list');
   const scores = tests.map((t) => t.mine?.best).filter((n) => typeof n === 'number');
   $('exam-stats').innerHTML = tests.length
@@ -377,6 +381,11 @@ function renderResult() {
     </div>
     ${sub.questions.some((q) => q.awarded !== undefined) ? `<ol class="tx-feedback">${sub.questions.map(feedbackHtml).join('')}</ol>` : ''}
     ${againLink(r.passed)}`;
+  // Once per attempt, the first time its pass is seen
+  if (r.passed && !store.get('sc_cheer_' + sub.id)) {
+    store.set('sc_cheer_' + sub.id, '1');
+    window.celebrate?.(el.querySelector('.result-head'));
+  }
 }
 
 window.retryPractice = async (button) => {
@@ -567,3 +576,130 @@ bpReady.then((bp) => {
   me = bp;
   route();
 });
+
+// ---------- event tests: check in, readiness test, live presentation ----------
+let eventPoll = null;
+const resultCache = {};
+
+/** Today on this phone, as 2026-12-31. */
+function todayHere() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** Where a BP is in the event test, in a few words, and how it looks. */
+function eventTestState(e) {
+  const t = e.test;
+  const live = t.recordings.filter((r) => r.purpose === 'live' && (r.status === 'done' || r.status === 'checking')).at(-1);
+  if (live) return live.status === 'done' ? ['done', `Live presentation: ${Math.round(live.score)}`] : ['progress', 'Live presentation is being checked'];
+  if (!e.task.checkedInAt) return ['new', 'Check in first'];
+  if (t.checking) return ['progress', 'Readiness test is being checked'];
+  if (t.canLive) return ['progress', t.ready ? 'Ready: record your live presentation' : 'Record your live presentation'];
+  if (t.canTest) return ['progress', `Readiness test: ${t.triesLeft} ${t.triesLeft === 1 ? 'try' : 'tries'} left`];
+  return ['new', 'Waiting'];
+}
+
+function renderEventTests(list) {
+  $('event-tests').classList.toggle('hidden', !list.length);
+  $('event-test-list').innerHTML = list.length
+    ? `<table class="list-table"><thead><tr><th>Event</th><th>When</th><th>Where you are</th><th><span class="sr">Open</span></th></tr></thead><tbody>${list
+        .map((e) => {
+          const [state, label] = eventTestState(e);
+          return `<tr><td class="cell-main"><a class="row-title course-card" href="#event/${esc(e.id)}">${esc(e.title)}</a>${e.place ? `<span class="excerpt">${esc(e.place)}</span>` : ''}</td>
+            <td class="num" data-l="When">${fmtDays(e.startsOn, e.endsOn)}${e.startsAt ? `<small class="muted block">from ${esc(e.startsAt)}</small>` : ''}</td>
+            <td data-l="Where you are"><span class="st st-${state}">${esc(label)}</span></td>
+            <td class="cell-go"><span class="go" aria-hidden="true">Open</span></td></tr>`;
+        })
+        .join('')}</tbody></table>`
+    : '';
+}
+
+async function openEventTest(id) {
+  clearTimeout(eventPoll);
+  show('event');
+  setNav(false);
+  const el = $('event-test');
+  let e;
+  try {
+    e = (await call('/api/events')).find((x) => x.id === id);
+  } catch (err) {
+    el.innerHTML = '';
+    return showError('load-error', err.message);
+  }
+  if (location.hash !== `#event/${id}`) return; // moved on meanwhile
+  if (!e?.test) {
+    el.innerHTML = '<p class="empty"><b>This event has no test.</b><br />Ask your admin if you think it should.</p>';
+    return;
+  }
+  document.title = `${e.title} | Event test`;
+  const t = e.test;
+  // The AI's feedback for the newest marked try and for the live presentation
+  const readiness = t.recordings.filter((r) => r.purpose === 'readiness');
+  const live = t.recordings.filter((r) => r.purpose === 'live' && (r.status === 'done' || r.status === 'checking')).at(-1);
+  const lastDone = readiness.filter((r) => r.status === 'done').at(-1);
+  await Promise.all(
+    [lastDone, live?.status === 'done' ? live : null].filter(Boolean).map(async (r) => {
+      resultCache[r.id] ||= await call(`/api/recordings/${encodeURIComponent(r.id)}`).catch(() => null);
+    }),
+  );
+  if (location.hash !== `#event/${id}`) return;
+
+  const checked = !!e.task.checkedInAt;
+  const mode = (s) => (s?.mode === 'audio' ? 'audio' : 'video');
+  const step = (n, state, title, body) => `<li class="et-step ${state}"><span class="et-n" aria-hidden="true">${state === 'done' ? '✓' : n}</span><div class="et-body"><h2>${title}${state === 'done' ? '<span class="sr"> (done)</span>' : state === 'locked' ? '<span class="sr"> (not open yet)</span>' : ''}</h2>${body}</div></li>`;
+
+  const one = checked
+    ? `<p>Checked in ${fmtDate(e.task.checkedInAt)}${typeof e.task.checkInDistanceM === 'number' ? `, ${e.task.checkInDistanceM} m from the place` : ''}.</p>`
+    : `<p>Go to the event place and check in on the Tasks page. ${e.checkIn?.open ? '' : esc(e.checkIn?.reason || '')}</p><a class="btn btn-ink" href="/events#ev-${esc(e.id)}">Go to check in</a>`;
+
+  const tries = readiness.length
+    ? `<ol class="et-tries">${readiness
+        .map((r, i) => `<li><span>Try ${i + 1}, ${fmtDate(r.createdAt)}</span>${r.status === 'done' ? `<b class="num">${Math.round(r.score)}</b><span class="st ${r.score >= t.passMark ? 'st-done">Ready' : 'st-bad">Not ready yet'}</span>` : r.status === 'checking' ? '<span class="st st-progress">Being checked</span>' : r.status === 'retake' ? `<span class="st st-bad">Record again</span><small class="muted block">${esc(r.message || '')}</small>` : '<span class="st st-new">Could not be checked, does not count</span>'}</li>`)
+        .join('')}</ol>`
+    : '';
+  const two = `<p>Record <b>${esc(t.script?.title || 'the script')}</b> on ${mode(t.script)}, like you will at the event. The AI listens${mode(t.script) === 'video' ? ' and looks at screenshots' : ''} and checks whether you are ready. You need <b>${t.passMark}</b> out of 100.${t.canTest ? ` You have ${t.triesLeft} ${t.triesLeft === 1 ? 'try' : 'tries'} left.` : ''}</p>
+    ${tries}
+    ${t.checking ? '<div class="tx-wait"><span class="tx-spinner" aria-hidden="true"></span><div><b>The AI is checking your test.</b><p class="muted">This page updates by itself.</p></div></div>' : ''}
+    ${lastDone && resultCache[lastDone.id]?.result ? feedbackBox(resultCache[lastDone.id].result, t.passMark, 'readiness') : ''}
+    ${t.canTest ? `<a class="btn btn-ink" href="/?event=${esc(e.id)}&step=readiness">${readiness.length ? 'Try again' : 'Start the readiness test'}</a>` : ''}
+    ${t.notReady ? '<p class="warning">You did not reach the pass mark in your tries. You can still record your live presentation; your admin sees the results.</p>' : ''}`;
+
+  const three = live
+    ? live.status === 'done'
+      ? resultCache[live.id]?.result
+        ? feedbackBox(resultCache[live.id].result, null, 'live')
+        : `<p>Your score: <b>${Math.round(live.score)}</b></p>`
+      : '<div class="tx-wait"><span class="tx-spinner" aria-hidden="true"></span><div><b>Your live presentation was sent.</b><p class="muted">The AI is checking it. This page updates by itself.</p></div></div>'
+    : `<p>Record <b>${esc(t.liveScript?.title || 'your presentation')}</b> live, in front of the customers. Only one recording counts: check it before you send.</p>${t.canLive ? `<a class="btn btn-ink" href="/?event=${esc(e.id)}&step=live">Record live presentation</a>` : '<p class="muted">Opens when you are ready.</p>'}`;
+
+  el.innerHTML = `
+    <div class="tx-head"><div><p class="lesson-count">Event test</p><h1 class="lesson-title">${esc(e.title)}</h1><p class="muted">${fmtDays(e.startsOn, e.endsOn)}${e.startsAt ? `, from ${esc(e.startsAt)}` : ''}${e.place ? `, ${esc(e.place)}` : ''}</p></div></div>
+    <ol class="et-steps">
+      ${step(1, checked ? 'done' : 'now', 'Check in at the event', one)}
+      ${step(2, !checked ? 'locked' : t.ready || t.notReady || t.liveSent ? 'done' : 'now', 'Readiness test', two)}
+      ${step(3, live?.status === 'done' ? 'done' : t.canLive || live ? 'now' : 'locked', 'Live presentation', three)}
+    </ol>`;
+  if (live?.status === 'done' && !store.get('sc_cheer_' + live.id)) {
+    store.set('sc_cheer_' + live.id, '1');
+    window.celebrate?.(el.querySelector('.et-step:last-child .et-result'));
+  }
+  if (lastDone && lastDone.score >= t.passMark && !store.get('sc_cheer_' + lastDone.id)) {
+    store.set('sc_cheer_' + lastDone.id, '1');
+    window.celebrate?.(el.querySelector('.et-result'));
+  }
+  // Something still being checked: look again soon
+  if (t.checking || (live && live.status === 'checking')) eventPoll = setTimeout(() => location.hash === `#event/${id}` && openEventTest(id), 5000);
+}
+
+/** The AI's result for one recording, in words a BP can act on. */
+function feedbackBox(r, passMark, purpose) {
+  const ready = passMark === null ? null : r.score >= passMark;
+  const list = (title, items) => (items?.length ? `<h3>${title}</h3><ul>${items.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '');
+  const kw = r.keywords?.length ? `<h3>Words you had to say</h3><ul class="kw-list">${r.keywords.map((k) => `<li class="${k.said ? 'yes' : 'no'}"><span class="kw-mark" aria-hidden="true">${k.said ? '✓' : '✗'}</span>${esc(k.keyword)}<span class="sr">${k.said ? ', said' : ', not said'}</span></li>`).join('')}</ul>` : '';
+  const look = r.appearance ? `<h3>How you looked${typeof r.appearance.score === 'number' ? `: ${Math.round(r.appearance.score)}` : ''}</h3>${r.appearance.summary ? `<p>${esc(r.appearance.summary)}</p>` : ''}${list('Do this next time', r.appearance.improvements)}` : '';
+  return `<div class="et-result result-head ${ready === false ? 'fail' : 'pass'}">
+      <p class="result-score"><b>${Math.round(r.score)}</b>out of 100</p>
+      <p class="result-verdict">${ready === null ? (purpose === 'live' ? 'Your live presentation is marked.' : '') : ready ? 'You are ready. Well done!' : 'Not ready yet. Read the tips and practise.'}</p>
+    </div>
+    <div class="et-feedback">${r.summary ? `<p>${esc(r.summary)}</p>` : ''}${list('You left out', r.missingParts)}${list('Tips', r.suggestions)}${kw}${look}</div>`;
+}

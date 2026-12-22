@@ -28,6 +28,19 @@ export const ADDED_COLUMNS: [string, string, string][] = [
   ['test_submissions', 'practice', "TINYINT(1) NOT NULL DEFAULT 0 COMMENT '1 = attempt at a practice exam' AFTER bp_id"],
   // Empty: recorded without choosing an event. A deleted event leaves its recordings
   ['recordings', 'event_id', "CHAR(36) NULL COMMENT 'Event it was recorded for' AFTER bp_id"],
+  // Event test: check in at the place, a readiness test, then the live presentation
+  ['events', 'starts_at', "TIME NULL COMMENT 'Start time on each day; check-in opens 30 minutes before' AFTER ends_on"],
+  ['events', 'latitude', "DECIMAL(9,6) NULL COMMENT 'Where to check in' AFTER starts_at"],
+  ['events', 'longitude', "DECIMAL(9,6) NULL AFTER latitude"],
+  ['events', 'test_script_id', "CHAR(36) NULL COMMENT 'Readiness test: the script recorded after check-in' AFTER longitude"],
+  ['events', 'live_script_id', "CHAR(36) NULL COMMENT 'Live presentation script; empty = the same as the test' AFTER test_script_id"],
+  ['events', 'pass_mark', "TINYINT UNSIGNED NULL COMMENT 'Readiness score that counts as ready, 0-100' AFTER live_script_id"],
+  ['event_tasks', 'checked_in_at', "TIMESTAMP(3) NULL DEFAULT NULL COMMENT 'Attendance' AFTER done_at"],
+  ['event_tasks', 'check_in_lat', "DECIMAL(9,6) NULL AFTER checked_in_at"],
+  ['event_tasks', 'check_in_lng', "DECIMAL(9,6) NULL AFTER check_in_lat"],
+  ['event_tasks', 'check_in_accuracy_m', "INT UNSIGNED NULL COMMENT 'How sure the phone was' AFTER check_in_lng"],
+  ['event_tasks', 'check_in_distance_m', "INT UNSIGNED NULL COMMENT 'From the event place; empty when it has none' AFTER check_in_accuracy_m"],
+  ['recordings', 'purpose', "VARCHAR(10) NULL COMMENT 'Event test step: readiness or live' AFTER event_id"],
 ];
 
 export const TABLES = [

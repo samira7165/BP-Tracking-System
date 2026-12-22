@@ -1,4 +1,4 @@
-import { IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsIn, IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
 
 export class CreateRecordingDto {
   /** Which admin-written script this video should match. */
@@ -23,4 +23,9 @@ export class CreateRecordingDto {
   @IsString()
   @MaxLength(36)
   eventId?: string;
+
+  /** A step of the event test: readiness (after check-in) or live (the presentation). Needs eventId. */
+  @IsOptional()
+  @IsIn(['readiness', 'live'], { message: 'purpose must be readiness or live' })
+  purpose?: 'readiness' | 'live';
 }

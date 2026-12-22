@@ -101,6 +101,8 @@ export interface Recording {
   eventId?: string;
   /** Read together with the recording; empty when the event was deleted */
   eventTitle?: string;
+  /** A step of the event test: readiness or live; empty for practice */
+  purpose?: 'readiness' | 'live';
   createdAt: string;
   updatedAt: string;
   status: RecordingStatus;

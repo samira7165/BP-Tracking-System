@@ -13,6 +13,7 @@ import { ScriptsService } from '../scripts/scripts.service';
 import { AudioExtractorService } from '../transcription/audio-extractor.service';
 import { TranscriptionService } from '../transcription/transcription.service';
 import { CreateRecordingDto } from './dto/create-recording.dto';
+import { EventsService } from '../events/events.service';
 import { JobQueue } from '../common/job-queue';
 import { Recording } from './recording.types';
 import { RecordingsStore } from './recordings.store';
@@ -34,6 +35,7 @@ export class RecordingsService implements OnApplicationBootstrap, OnModuleDestro
     private readonly transcription: TranscriptionService,
     private readonly analysis: AnalysisService,
     private readonly appearance: AppearanceService,
+    private readonly events: EventsService,
   ) {
     this.jobs.register('recording', (id) => this.process(id));
   }
@@ -72,6 +74,11 @@ export class RecordingsService implements OnApplicationBootstrap, OnModuleDestro
     try {
       script = await this.scriptFor(dto);
       if (bp && dto.eventId && !(await this.store.isOnEvent(bp.id, dto.eventId))) throw new BadRequestException('You are not on this event (any more). Choose another event, then send again.');
+      // A step of the event test: only when it is open, and only with the event's script
+      if (dto.purpose) {
+        if (!bp || !dto.eventId) throw new BadRequestException('A test recording needs a signed-in brand promoter and an event.');
+        await this.events.assertStepOpen(bp, dto.eventId, dto.purpose, script.id);
+      }
     } catch (e) {
       // Multer has already written the file, so don't leave it behind.
       await unlink(file.path).catch(() => undefined);
@@ -86,6 +93,7 @@ export class RecordingsService implements OnApplicationBootstrap, OnModuleDestro
       speaker: bp?.name ?? (dto.speaker?.trim() || undefined),
       bpId: bp?.id,
       eventId: (bp && dto.eventId) || undefined,
+      purpose: (bp && dto.eventId && dto.purpose) || undefined,
       createdAt: now,
       updatedAt: now,
       status: 'queued',
@@ -131,9 +139,9 @@ export class RecordingsService implements OnApplicationBootstrap, OnModuleDestro
     return (await this.store.list({ eventId })).map((r) => ({ ...r, queue: this.jobs.position('recording', r.id) ?? undefined }));
   }
 
-  /** One BP's own timetable: when, for which event, which script, and whether it arrived. Never the result. */
+  /** One BP's own timetable: when, for which event, which script, and whether it arrived. The result only for event tests. */
   async mine(bp: Bp) {
-    return (await this.store.list({ bpId: bp.id })).map((r) => ({ ...this.toPromoter(r), eventId: r.eventId, eventTitle: r.eventTitle, mode: r.mode, durationSec: r.durationSec }));
+    return (await this.store.list({ bpId: bp.id })).map((r) => ({ ...this.toPromoter(r), eventId: r.eventId, eventTitle: r.eventTitle, mode: r.mode, durationSec: r.durationSec, score: r.purpose && r.status === 'done' ? r.overallScore : undefined }));
   }
 
   async get(id: string): Promise<Recording> {
@@ -214,16 +222,31 @@ export class RecordingsService implements OnApplicationBootstrap, OnModuleDestro
     }
   }
 
-  /** What a brand promoter may know: that it arrived, or that it has to be recorded again. */
-  toPromoter(rec: Pick<Recording, 'id' | 'title' | 'createdAt' | 'status' | 'needsRetake' | 'error'>) {
+  /**
+   * What a brand promoter may know: that it arrived, or that it has to be recorded again.
+   * Event tests also give the AI's result, so the BP knows whether they are ready.
+   */
+  toPromoter(rec: Pick<Recording, 'id' | 'title' | 'createdAt' | 'status' | 'needsRetake' | 'error'> & Partial<Pick<Recording, 'purpose' | 'report' | 'mode'>>) {
     const finished = rec.status === 'done' || rec.status === 'failed';
     const status = rec.status === 'failed' && rec.needsRetake ? 'retake' : finished ? 'received' : 'checking';
+    const r = rec.purpose && rec.status === 'done' ? rec.report : undefined;
     return {
       id: rec.id,
       title: rec.title,
       createdAt: rec.createdAt,
       status,
       message: status === 'retake' ? rec.error : undefined,
+      purpose: rec.purpose,
+      queue: !finished && rec.purpose ? (this.jobs.position('recording', rec.id) ?? undefined) : undefined,
+      result: r && {
+        score: r.overallScore,
+        verdict: r.verdict,
+        summary: r.summary,
+        missingParts: r.missingParts,
+        suggestions: r.suggestions,
+        keywords: r.keywords?.map(({ keyword, said }) => ({ keyword, said })),
+        appearance: r.appearance && !r.appearance.error ? { score: r.appearance.score, summary: r.appearance.summary, strengths: r.appearance.strengths, improvements: r.appearance.improvements } : undefined,
+      },
     };
   }
 

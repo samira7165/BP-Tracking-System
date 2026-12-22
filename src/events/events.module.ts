@@ -8,5 +8,6 @@ import { EventsService } from './events.service';
   imports: [BpsModule],
   controllers: [EventsController, AdminEventsController],
   providers: [EventsService],
+  exports: [EventsService],
 })
 export class EventsModule {}

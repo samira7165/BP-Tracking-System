@@ -15,6 +15,14 @@ export class EventsController {
     return bp ? this.events.mine(bp) : [];
   }
 
+  /** Attendance at the event: the phone's location, sent as { latitude, longitude, accuracy }. */
+  @Post(':id/check-in')
+  @HttpCode(200)
+  checkIn(@Param('id') id: string, @Body() body: Record<string, unknown>, @CurrentBp() bp: Bp | undefined) {
+    if (!bp) throw new ForbiddenException('Only a brand promoter can do this.');
+    return this.events.checkIn(id, bp, body ?? {});
+  }
+
   @Put(':id/status')
   setStatus(@Param('id') id: string, @Body() body: Record<string, unknown>, @CurrentBp() bp: Bp | undefined) {
     if (!bp) throw new ForbiddenException('Only a brand promoter can do this.');

@@ -290,6 +290,7 @@ $('quiz-form').onsubmit = async (e) => {
     });
     updateCourseProgress(course.id, (p) => ({ passed: p.passed || r.passed, best: Math.max(p.best ?? 0, r.percent) }));
     showResult(r);
+    if (r.passed) window.celebrate?.($('quiz-result'));
   } catch (err) {
     fail(err.message);
   } finally {

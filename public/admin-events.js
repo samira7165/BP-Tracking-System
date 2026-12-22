@@ -4,6 +4,29 @@ const EV_API = '/api/admin/events';
 const EV_STATUS = { assigned: 'Not started', started: 'Started', done: 'Done' };
 let editingEvent = null;
 let eventDirty = false;
+let eventScripts = [];
+const STEP_LABEL = { readiness: 'Readiness test', live: 'Live presentation' };
+
+/** "23.81, 90.41" or a Google Maps link → { lat, lng }; empty → null; anything else → undefined. */
+function parsePlace(text) {
+  let s = String(text || '').trim();
+  try {
+    s = decodeURIComponent(s);
+  } catch {}
+  if (!s) return null;
+  const pair = (a, b) => {
+    const lat = Number(a), lng = Number(b);
+    return Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat, lng } : undefined;
+  };
+  const num = '(-?\\d{1,3}(?:\\.\\d+)?)';
+  const pin = s.match(new RegExp(`!3d${num}!4d${num}`)); // the dropped pin in a place link
+  const at = s.match(new RegExp(`@${num},${num}`));
+  const q = s.match(new RegExp(`[?&](?:q|query|destination|ll)=${num},\\s*${num}`));
+  const plain = s.match(new RegExp(`^${num}\\s*,\\s*${num}$`));
+  const m = pin || q || plain || at;
+  return m ? pair(m[1], m[2]) : undefined;
+}
+const mapsLink = (p) => `https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lng}`;
 
 // ---------- list ----------
 async function showEvents() {
@@ -33,7 +56,9 @@ async function openEvent(id) {
   eventDirty = false;
   el.innerHTML = '<p class="empty">Loading…</p>';
   try {
-    const [event] = await Promise.all([id === 'new' ? { title: '', place: '', description: '', startsOn: '', endsOn: '', tasks: [] } : api(`${EV_API}/${encodeURIComponent(id)}`), loadBps()]);
+    const [event, scripts] = await Promise.all([id === 'new' ? { title: '', place: '', description: '', startsOn: '', endsOn: '', tasks: [] } : api(`${EV_API}/${encodeURIComponent(id)}`), api('/api/admin/scripts'), loadBps()]);
+    eventScripts = scripts;
+    event.mapText = event.location ? `${event.location.lat}, ${event.location.lng}` : '';
     editingEvent = event;
   } catch (e) {
     el.innerHTML = `<p class="empty">Could not load the event: ${esc(e.message)}</p>`;
@@ -49,7 +74,7 @@ function setEventDirty(on = true) {
 
 function readEvent() {
   const e = editingEvent;
-  for (const k of ['title', 'place', 'description', 'startsOn', 'endsOn']) e[k] = $(`ev-${k}`).value;
+  for (const k of ['title', 'place', 'description', 'startsOn', 'endsOn', 'startsAt', 'mapText', 'testScriptId', 'liveScriptId', 'passMark']) e[k] = $(`ev-${k}`).value;
   e.tasks.forEach((t, i) => (t.task = $(`ev-task-${i}`).value));
 }
 
@@ -66,8 +91,20 @@ function renderEvent() {
         <div class="ce-row ev-days">
           <div class="field"><label for="ev-startsOn">First day</label><input id="ev-startsOn" type="date" value="${esc(e.startsOn)}" /></div>
           <div class="field"><label for="ev-endsOn">Last day</label><input id="ev-endsOn" type="date" value="${esc(e.endsOn)}" /><p class="field-help">Empty = one day</p></div>
+          <div class="field"><label for="ev-startsAt">Starts at (optional)</label><input id="ev-startsAt" type="time" value="${esc(e.startsAt || '')}" /><p class="field-help">Check-in opens 30 minutes before</p></div>
         </div>
+        <div class="field"><label for="ev-mapText">Place on the map (optional)</label><input id="ev-mapText" inputmode="url" autocomplete="off" value="${esc(e.mapText || '')}" placeholder="Paste a Google Maps link, or 23.8103, 90.4125" aria-describedby="ev-map-help" />
+          <p class="field-help" id="ev-map-help">${mapHelp(e.mapText)}</p></div>
         <div class="field"><label for="ev-description">Details for everyone (optional)</label><textarea id="ev-description" rows="3" maxlength="5000">${esc(e.description)}</textarea></div>
+      </section>
+      <section class="panel">
+        <div class="panel-head"><h2>Event test</h2></div>
+        <p class="panel-text">At the event, each brand promoter checks in at the place, records a readiness test (up to 3 tries) and then records their live presentation. The AI marks both.</p>
+        <div class="field"><label for="ev-testScriptId">Readiness test script</label><select id="ev-testScriptId"><option value="">No event test</option>${scriptOptions(e.testScriptId)}</select></div>
+        <div class="ce-row ev-test-more" ${e.testScriptId ? '' : 'hidden'}>
+          <div class="field"><label for="ev-liveScriptId">Live presentation script</label><select id="ev-liveScriptId"><option value="">Same as the test</option>${scriptOptions(e.liveScriptId)}</select></div>
+          <div class="field"><label for="ev-passMark">Ready from</label><input id="ev-passMark" type="number" inputmode="numeric" min="1" max="100" value="${esc(e.passMark ?? 60)}" /><p class="field-help">Score out of 100</p></div>
+        </div>
       </section>
       <section class="panel">
         <div class="panel-head"><h2>Brand promoters and tasks</h2><p class="key-status">${e.tasks.length || ''}</p></div>
@@ -79,7 +116,12 @@ function renderEvent() {
       ${e.id ? '<section class="panel danger-zone"><div class="panel-head"><h2>Delete event</h2><button type="button" class="btn btn-danger" onclick="deleteEvent()">Delete event</button></div></section>' : ''}
       <div id="event-savebar" class="savebar ${eventDirty || !e.id ? 'show' : ''}"><span>${e.id ? 'Unsaved changes' : 'New event'}</span><span id="event-save-error" class="savebar-error" role="alert"></span><button class="btn btn-mark" id="btn-save-event">Save event</button></div>
     </form>`;
-  $('event-form').oninput = (x) => (x.target.id === 'ev-search' ? findPeople() : setEventDirty());
+  $('event-form').oninput = (x) => {
+    if (x.target.id === 'ev-search') return findPeople();
+    if (x.target.id === 'ev-mapText') $('ev-map-help').innerHTML = mapHelp(x.target.value);
+    if (x.target.id === 'ev-testScriptId') document.querySelector('.ev-test-more').hidden = !x.target.value;
+    setEventDirty();
+  };
   // Enter in the search box must not save the event
   $('ev-search').onkeydown = (x) => {
     if (x.key === 'Enter') x.preventDefault();
@@ -105,11 +147,42 @@ async function showEventRecordings(id) {
     : list.length
       ? `<table class="ev-times"><thead><tr><th>Recorded</th><th>Brand promoter</th><th>Script</th><th>Length</th><th>Result</th><th><span class="sr">Actions</span></th></tr></thead><tbody>${list
           .map(
-            (r) => `<tr><td data-l="Recorded" class="num">${fmtDate(r.createdAt)}</td><td data-l="Brand promoter">${esc(r.speaker || 'No name given')}</td><td data-l="Script">${esc(r.title || 'Untitled')}</td>
+            (r) => `<tr><td data-l="Recorded" class="num">${fmtDate(r.createdAt)}</td><td data-l="Brand promoter">${esc(r.speaker || 'No name given')}</td><td data-l="Script">${esc(r.title || 'Untitled')}${r.purpose ? `<small class="muted block">${STEP_LABEL[r.purpose]}</small>` : ''}</td>
               <td data-l="Length" class="num">${r.durationSec ? fmtTime(r.durationSec) : '–'}${r.mode === 'audio' ? ' audio' : ''}</td><td data-l="Result">${resultCell(r)}</td><td class="cell-actions"><a class="link" href="#recordings/${esc(r.id)}">View</a></td></tr>`,
           )
           .join('')}</tbody></table>`
       : '<p class="empty slim">Nobody has recorded for this event yet.</p>';
+}
+
+function scriptOptions(selected) {
+  return eventScripts
+    .map((s) => `<option value="${esc(s.id)}"${s.id === selected ? ' selected' : ''}>${esc(s.title)}${s.recordingMode === 'audio' ? ' (audio)' : ''}${s.active === false ? ' (hidden from brand promoters)' : ''}</option>`)
+    .join('');
+}
+
+function mapHelp(text) {
+  const p = parsePlace(text);
+  if (p === null) return 'Without a place, brand promoters cannot check in.';
+  if (!p) return '<span class="bad-text">This is not a map place. Paste a Google Maps link or two numbers like 23.8103, 90.4125.</span>';
+  return `Found ${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}. <a class="link" href="${mapsLink(p)}" target="_blank" rel="noopener">Open in Google Maps</a>`;
+}
+
+/** Check-in and the AI results of the event test for one person. */
+function testHtml(t) {
+  const x = t.test;
+  if (!x && !t.checkedInAt) return '';
+  const parts = [];
+  if (t.checkedInAt) parts.push(`<li><b>Checked in</b> ${fmtDate(t.checkedInAt)}${typeof t.checkInDistanceM === 'number' ? `, ${t.checkInDistanceM} m from the place` : ''}${t.checkInAccuracyM ? ` (phone sure to ${t.checkInAccuracyM} m)` : ''}</li>`);
+  else parts.push('<li class="muted">Not checked in</li>');
+  if (x) {
+    const tries = x.recordings.filter((r) => r.purpose === 'readiness');
+    const live = x.recordings.filter((r) => r.purpose === 'live');
+    const link = (r, i) => `<a class="link" href="#recordings/${esc(r.id)}">${r.status === 'done' ? Math.round(r.score) : r.status === 'checking' ? 'checking' : r.status === 'retake' ? 'record again' : 'failed'}</a>`;
+    const verdict = x.ready ? '<span class="ev-status done">Ready</span>' : x.notReady ? '<span class="ev-status bad">Not ready</span>' : '';
+    if (tries.length) parts.push(`<li><b>Readiness test</b> ${tries.map(link).join(', ')} ${verdict}</li>`);
+    if (live.length) parts.push(`<li><b>Live presentation</b> ${live.map(link).join(', ')}</li>`);
+  }
+  return `<ul class="ev-test-sum">${parts.join('')}</ul>`;
 }
 
 function personHtml(t, i) {
@@ -118,6 +191,7 @@ function personHtml(t, i) {
       ${t.status ? `<span class="ev-status ${t.status}">${EV_STATUS[t.status]}</span>` : ''}<button type="button" class="link link-danger" onclick="removePerson(${i})">Remove</button></span></div>
     <div class="field"><label for="ev-task-${i}">Task</label><textarea id="ev-task-${i}" rows="2" maxlength="2000" placeholder="What this person has to do">${esc(t.task)}</textarea></div>
     ${t.note ? `<p class="ev-note"><b>Note:</b> ${esc(t.note)}</p>` : ''}
+    ${testHtml(t)}
     ${t.doneAt || t.startedAt ? `<p class="muted small">${t.startedAt ? `Started ${fmtDate(t.startedAt)}` : ''}${t.doneAt ? `, Done ${fmtDate(t.doneAt)}` : ''}</p>` : ''}
   </li>`;
 }
@@ -158,7 +232,22 @@ async function saveEvent(x) {
   $('event-save-error').textContent = '';
   $('btn-save-event').disabled = true;
   try {
-    const body = { title: e.title, place: e.place, description: e.description, startsOn: e.startsOn, endsOn: e.endsOn, tasks: e.tasks.map(({ bpId, task }) => ({ bpId, task })) };
+    const place = parsePlace(e.mapText);
+    if (place === undefined) throw new Error('The place on the map is not right. Paste a Google Maps link or two numbers like 23.8103, 90.4125.');
+    const body = {
+      title: e.title,
+      place: e.place,
+      description: e.description,
+      startsOn: e.startsOn,
+      endsOn: e.endsOn,
+      startsAt: e.startsAt || null,
+      latitude: place?.lat ?? null,
+      longitude: place?.lng ?? null,
+      testScriptId: e.testScriptId || null,
+      liveScriptId: (e.testScriptId && e.liveScriptId) || null,
+      passMark: e.testScriptId ? Number(e.passMark) : null,
+      tasks: e.tasks.map(({ bpId, task }) => ({ bpId, task })),
+    };
     const saved = await api(e.id ? `${EV_API}/${e.id}` : EV_API, { method: e.id ? 'PUT' : 'POST', body });
     if (!e.id) history.replaceState(null, '', `#events/${saved.id}`), (lastHash = location.hash);
     editingEvent = saved;

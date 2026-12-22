@@ -27,6 +27,10 @@
         <div><h1 class="learn-h1">Exams</h1><p class="learn-sub">Answer multiple-choice, written and video questions. The AI marks your answers and gives you feedback.</p></div>
         <dl id="exam-stats" class="stats"></dl>
       </div>
+      <div id="event-tests" class="hidden">
+        <div class="list-head"><h2>Event tests</h2><span class="muted small">Check in, show you are ready, then present live</span></div>
+        <div id="event-test-list"></div>
+      </div>
       <div class="list-head"><h2>Open exams</h2><span id="test-count" class="muted small"></span></div>
       <div id="test-list"><p class="empty">Loading…</p></div>
     </section>
@@ -71,6 +75,12 @@
       </div>
     </section>
 
+    <!-- one event test: check in, readiness test, live presentation -->
+    <section id="view-event" class="hidden">
+      <a class="back" href="#"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6" /></svg>All exams</a>
+      <div id="event-test" aria-live="polite"></div>
+    </section>
+
     <!-- result -->
     <section id="view-result" class="hidden">
       <a class="back" id="result-back" href="#"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6" /></svg><span id="result-back-text">All exams</span></a>
@@ -101,6 +111,7 @@
   </dialog>
 
   <script src="/report.js"></script>
+  <script src="/art.js"></script>
   <script src="/bp.js"></script>
   <script src="/exams.js"></script>
 </body>

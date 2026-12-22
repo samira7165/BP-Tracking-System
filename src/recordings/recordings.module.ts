@@ -5,6 +5,7 @@ import { randomUUID } from 'crypto';
 import { diskStorage } from 'multer';
 import { extname } from 'path';
 import { BpsModule } from '../bps/bps.module';
+import { EventsModule } from '../events/events.module';
 import { AppearanceService } from '../analysis/appearance.service';
 import { AnalysisService } from '../analysis/analysis.service';
 import { UPLOADS_DIR, ensureDirs } from '../common/paths';
@@ -28,6 +29,7 @@ function extensionFor(file: Express.Multer.File): string {
 @Module({
   imports: [
     BpsModule,
+    EventsModule,
     SettingsModule,
     ScriptsModule,
     MulterModule.registerAsync({

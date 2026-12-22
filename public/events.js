@@ -50,13 +50,57 @@ function recordedLine(id) {
   return own.length ? `${own.length} recording${own.length === 1 ? '' : 's'}, last one ${fmtDate(own[0].createdAt)}` : 'No recording for this event yet';
 }
 
+/** Attendance: the button, when it opens, or when it was done; then the way to the event test. */
+function checkInHtml(e) {
+  const t = e.task;
+  const test = e.test ? `<a class="btn btn-ink" href="/exams#event/${esc(e.id)}">${e.test.liveSent ? 'See my event test' : 'Take my event test'}</a>` : '';
+  if (t.checkedInAt) {
+    return `<div class="ev-checkin done"><p><b>Checked in</b> ${fmtDate(t.checkedInAt)}${typeof t.checkInDistanceM === 'number' ? `, ${t.checkInDistanceM} m from the place` : ''}</p>${test}</div>`;
+  }
+  if (!e.checkIn || e.endsOn < today()) return '';
+  if (!e.checkIn.open) return `<div class="ev-checkin"><p class="muted">${esc(e.checkIn.reason)}</p></div>`;
+  return `<div class="ev-checkin"><p>${e.checkIn.needsPlace ? `Check in when you are at the event place (within ${e.checkIn.radiusM} m). Your phone shares its location once.` : 'Check in when you arrive. Your phone shares its location once.'}${e.test ? ' Then take your event test.' : ''}</p>
+    <button class="btn btn-ink" onclick="checkIn('${esc(e.id)}', this)">Check in here</button></div>`;
+}
+
+/** The phone's location, once. */
+function where() {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) return reject(new Error('This phone cannot share its location. Try another browser.'));
+    navigator.geolocation.getCurrentPosition(resolve, (err) => reject(new Error(err.code === 1 ? 'Location is blocked for this site. Allow location in your browser settings, then press Check in again.' : 'Your location could not be found. Go outside or near a window, then press Check in again.')), { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+  });
+}
+
+window.checkIn = async (id, button) => {
+  const li = $('ev-' + id);
+  const error = li.querySelector('.error');
+  error.classList.add('hidden');
+  button.disabled = true;
+  button.textContent = 'Finding your location…';
+  try {
+    const pos = await where();
+    button.textContent = 'Checking in…';
+    const saved = await call(`/api/events/${encodeURIComponent(id)}/check-in`, { method: 'POST', body: { latitude: pos.coords.latitude, longitude: pos.coords.longitude, accuracy: pos.coords.accuracy } });
+    events = events.map((e) => (e.id === id ? saved : e));
+    li.outerHTML = card(saved);
+    window.celebrate?.($('ev-' + id).querySelector('.ev-checkin'));
+    $('ev-' + id).querySelector('.ev-checkin a, .ev-checkin button, button')?.focus({ preventScroll: true });
+  } catch (err) {
+    error.textContent = err.message;
+    error.classList.remove('hidden');
+    button.disabled = false;
+    button.textContent = 'Check in here';
+  }
+};
+
 function card(e) {
   const t = e.task;
   const id = esc(e.id);
   const times = [t.startedAt && `Started ${fmtDate(t.startedAt)}`, t.doneAt && `Done ${fmtDate(t.doneAt)}`].filter(Boolean).join(', ');
   return `<li class="panel-card ev-card" id="ev-${id}">
     <div class="ev-head"><h3>${esc(e.title)}</h3><span class="ev-status ${t.status}">${STATUS[t.status]}</span></div>
-    <p class="ev-meta"><b>${fmtDays(e.startsOn, e.endsOn)}</b>${e.place ? `, ${esc(e.place)}` : ''}</p>
+    <p class="ev-meta"><b>${fmtDays(e.startsOn, e.endsOn)}${e.startsAt ? `, from ${esc(e.startsAt)}` : ''}</b>${e.place ? `, ${esc(e.place)}` : ''}${e.location ? ` <a class="go-link" href="https://www.google.com/maps/dir/?api=1&destination=${e.location.lat},${e.location.lng}" target="_blank" rel="noopener">Directions</a>` : ''}</p>
+    ${checkInHtml(e)}
     ${e.description ? `<p class="ev-text">${esc(e.description)}</p>` : ''}
     <div class="ev-task"><h4>Your task</h4><p class="ev-text">${esc(t.task)}</p></div>
     <div class="ev-rec"><p class="muted small">${times ? `${times}<br />` : ''}${recordedLine(e.id)}</p>${e.endsOn >= today() ? `<a class="btn" href="/?event=${id}">Record for this event</a>` : ''}</div>

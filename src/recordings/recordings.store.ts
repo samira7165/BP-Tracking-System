@@ -11,7 +11,7 @@ export class RecordingsStore {
   async list(filter: { eventId?: string; bpId?: string } = {}): Promise<RecordingSummary[]> {
     const where = [filter.eventId && 'r.event_id = ?', filter.bpId && 'r.bp_id = ?'].filter(Boolean).join(' AND ');
     const rows = await this.db.query(
-      `SELECT r.id, r.script_title, r.bp_name, r.event_id, e.title AS event_title, r.duration_sec, r.created_at, r.status, r.verdict, r.overall_score, r.appearance_score, r.keywords_said, r.keywords_total, r.error, r.needs_retake, r.media
+      `SELECT r.id, r.script_title, r.bp_name, r.event_id, r.purpose, e.title AS event_title, r.duration_sec, r.created_at, r.status, r.verdict, r.overall_score, r.appearance_score, r.keywords_said, r.keywords_total, r.error, r.needs_retake, r.media
        FROM recordings r LEFT JOIN events e ON e.id = r.event_id ${where && `WHERE ${where}`} ORDER BY r.created_at DESC, r.id`,
       [filter.eventId, filter.bpId].filter(Boolean),
     );

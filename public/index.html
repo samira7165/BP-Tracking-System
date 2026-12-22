@@ -144,10 +144,10 @@
       <div class="rx-card rx-sent-card">
         <span class="rx-sent-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m4.5 12.5 5 5 10-11" /></svg></span>
         <h1 id="sent-title" class="rx-h1" tabindex="-1">Your pitch is being evaluated</h1>
-        <p class="rx-lead">The AI is checking it now and your trainer will see the full report. You can record another take or move on to an exam.</p>
+        <p class="rx-lead" id="sent-lead">The AI is checking it now and your trainer will see the full report. You can record another take or move on to an exam.</p>
         <div class="rx-sent-btns">
           <button id="btn-again" class="rx-btn rx-btn-secondary" type="button">Record another take</button>
-          <a class="rx-btn rx-btn-primary" href="/exams">Go to Exams</a>
+          <a class="rx-btn rx-btn-primary" id="sent-go" href="/exams">Go to Exams</a>
         </div>
       </div>
     </section>
@@ -174,6 +174,7 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script src="/report.js"></script>
+  <script src="/art.js"></script>
   <script src="/bp.js"></script>
   <script src="/record/filler-counter.js"></script>
   <script src="/record/pace.js"></script>

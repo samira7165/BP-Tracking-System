@@ -42,6 +42,11 @@ let checks = { face: 'unknown', lighting: 'unknown', quiet: 'unknown', eye: null
 let words = { lines: [], said: '' };
 
 const script = () => scripts.find((s) => s.id === $('script-select').value);
+/** Opened from an event test (?event=…&step=readiness|live): script and event are fixed. */
+const eventStep = (() => {
+  const q = new URLSearchParams(location.search);
+  return q.get('event') && ['readiness', 'live'].includes(q.get('step')) ? { eventId: q.get('event'), purpose: q.get('step'), event: null } : null;
+})();
 /** The chosen script is audio only: microphone, no camera. */
 const audioMode = () => script()?.recordingMode === 'audio';
 /** What the open microphone/camera or the current take was made for: 'audio', 'video' or null. */
@@ -73,12 +78,12 @@ function render() {
     else li.removeAttribute('aria-current');
   }
   const locked = RecordState.locked(state);
-  $('script-select').disabled = locked || !scripts.length;
-  $('event-select').disabled = locked;
+  $('script-select').disabled = locked || !scripts.length || !!eventStep;
+  $('event-select').disabled = locked || !!eventStep;
   $('cam-select').disabled = locked || !devices.current();
   $('mic-select').disabled = locked || !devices.current();
-  $('file-input').disabled = locked;
-  $('btn-record').disabled = state !== 'ready' || !script();
+  $('file-input').disabled = locked || !!eventStep; // event tests are recorded here, not uploaded
+  $('btn-record').disabled = state !== 'ready' || !script() || (eventStep && !eventStep.ready);
   const live = state === 'recording' || state === 'paused';
   $('rec-pill').hidden = !live;
   $('rec-progress').hidden = !live;
@@ -258,6 +263,7 @@ async function loadEvents() {
   const d = new Date();
   const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const asked = new URLSearchParams(location.search).get('event');
+  if (eventStep) eventStep.event = events.find((e) => e.id === eventStep.eventId) || null;
   const open = events.filter((e) => e.endsOn >= today || e.id === asked);
   const first = open.find((e) => e.id === asked) || open.find((e) => e.startsOn <= today);
   $('event-field').hidden = !open.length;
@@ -616,6 +622,7 @@ function send() {
   form.append('scriptVersion', s.updatedAt);
   form.append('speaker', me.name);
   if ($('event-select').value) form.append('eventId', $('event-select').value);
+  if (eventStep) form.append('purpose', eventStep.purpose);
   form.append('video', take.file, take.file.name || 'pitch.webm');
   progress('Sending… 0%', 0);
   const xhr = new XMLHttpRequest();
@@ -641,6 +648,7 @@ function send() {
     refreshTakes();
     $('upload').hidden = true;
     go('sent');
+    window.celebrate?.(document.querySelector('.rx-sent-card'));
     window.scrollTo({ top: 0, behavior: reducedMotion.matches ? 'auto' : 'smooth' });
     $('sent-title').focus?.();
   };
@@ -672,6 +680,35 @@ $('btn-again').onclick = () => {
   showScript();
   go(devices.current() ? 'again' : 'againNoCamera');
 };
+
+/** Event test step: pick its script, lock the choices and say what this recording is for. */
+function applyEventStep() {
+  const e = eventStep.event;
+  const t = e?.test;
+  const live = eventStep.purpose === 'live';
+  const id = live ? t?.liveScript?.id || e?.liveScriptId || t?.script?.id || e?.testScriptId : t?.script?.id || e?.testScriptId;
+  const back = `/exams#event/${encodeURIComponent(eventStep.eventId)}`;
+  if (!e || !t || !scripts.some((s) => s.id === id)) {
+    toast('This event test could not be opened. Go back to your event test and try again.', true);
+    return;
+  }
+  eventStep.ready = true;
+  $('script-select').value = id;
+  $('event-select').value = e.id;
+  showScript();
+  const h1 = document.querySelector('#view-studio .rx-h1');
+  if (h1) h1.textContent = live ? 'Record your live presentation' : 'Readiness test';
+  $('lead').textContent = live
+    ? `Record your presentation at ${e.title}. Only one recording counts, so watch it back before you send it.`
+    : `Record the script like you will at ${e.title}. The AI checks if you are ready. You need ${t.passMark} out of 100. ${t.triesLeft} ${t.triesLeft === 1 ? 'try' : 'tries'} left.`;
+  $('sent-title').textContent = live ? 'Your live presentation was sent' : 'Your readiness test was sent';
+  $('sent-lead').textContent = 'The AI is checking it now. Your result shows on your event test page.';
+  $('btn-again').hidden = true;
+  $('file-input').closest('label').hidden = true;
+  $('sent-go').href = back;
+  $('sent-go').textContent = 'See my result';
+  render();
+}
 
 let toastTimer = null;
 function toast(message, isError = false) {
@@ -744,5 +781,6 @@ $('btn-clear-takes').onclick = () => {
   me = await bpReady;
   render();
   await Promise.all([loadScripts(), loadEvents()]);
+  if (eventStep) applyEventStep();
   refreshTakes();
 })();
