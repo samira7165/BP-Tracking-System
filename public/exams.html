@@ -13,18 +13,22 @@
   <header class="topbar learn-top">
     <a class="wordmark home-link" href="/exams">Script <mark>Checker</mark></a>
     <nav class="top-nav" aria-label="Main">
-      <a href="/events">Events</a>
+      <a href="/events">Tasks</a>
       <a href="/learn">Learn</a>
       <a href="/exams" aria-current="page">Exams</a>
+      <a href="/">Practice</a>
     </nav>
   </header>
 
   <main class="learn">
     <!-- open exams -->
     <section id="view-list" class="hidden">
-      <h1 class="learn-h1">Exams</h1>
-      <p class="learn-sub">Answer multiple-choice, written and video questions. The AI marks your answers and gives you feedback.</p>
-      <div id="test-list" class="course-grid"><p class="empty">Loading…</p></div>
+      <div class="page-head">
+        <div><h1 class="learn-h1">Exams</h1><p class="learn-sub">Answer multiple-choice, written and video questions. The AI marks your answers and gives you feedback.</p></div>
+        <dl id="exam-stats" class="stats"></dl>
+      </div>
+      <div class="list-head"><h2>Open exams</h2><span id="test-count" class="muted small"></span></div>
+      <div id="test-list"><p class="empty">Loading…</p></div>
     </section>
 
     <!-- before starting -->
@@ -48,15 +52,23 @@
     <section id="view-take" class="hidden">
       <div class="tx-head">
         <div><p class="lesson-count" id="take-who"></p><h1 id="take-title" class="lesson-title"></h1></div>
-        <p id="take-progress" class="tx-progress" aria-live="polite"></p>
       </div>
-      <details id="take-script" class="study panel-card hidden"></details>
-      <ol id="take-questions" class="tx-questions"></ol>
-      <div class="tx-submit panel-card">
-        <div><b>Finished?</b> <span id="submit-hint" class="muted"></span></div>
-        <button id="btn-submit" class="btn btn-mark">Send my answers</button>
+      <div class="tx-layout">
+        <aside class="tx-side panel-card" aria-label="Questions">
+          <p id="take-progress" class="tx-progress" aria-live="polite"></p>
+          <div id="take-grid" class="tx-grid"></div>
+          <dl id="take-marks" class="tx-marks-list"></dl>
+        </aside>
+        <div class="tx-main">
+          <details id="take-script" class="study panel-card hidden"></details>
+          <ol id="take-questions" class="tx-questions"></ol>
+          <div class="tx-submit panel-card">
+            <div><b>Finished?</b> <span id="submit-hint" class="muted"></span></div>
+            <button id="btn-submit" class="btn btn-mark">Send my answers</button>
+          </div>
+          <div id="take-error" class="error hidden" role="alert"></div>
+        </div>
       </div>
-      <div id="take-error" class="error hidden" role="alert"></div>
     </section>
 
     <!-- result -->

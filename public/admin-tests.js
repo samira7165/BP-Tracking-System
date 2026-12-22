@@ -118,22 +118,41 @@ function statsHtml(d) {
         .join('')}</tbody></table><p class="muted small">Average skill scores out of 100 from video answers. The weakest skill per division is marked.</p>`
     : '<p class="empty slim">No video answers marked yet.</p>';
   const activity = d.activity.length
-    ? `<ul class="activity">${d.activity
-        .map((a) => `<li><a href="#submissions/${esc(a.id)}"><b>${esc(a.bpName)}</b> <span class="muted">${esc(a.district)}</span></a><span>${esc(a.testTitle)}</span><span>${statusBadge(a)}</span><time class="muted">${fmtDate(a.at)}</time></li>`)
-        .join('')}</ul>`
+    ? `<table class="results activity-table"><thead><tr><th>Promoter</th><th>Exam</th><th class="num">Score</th><th>Status</th></tr></thead><tbody>${d.activity
+        .map((a) => `<tr><td class="cell-main"><a class="row-title" href="#submissions/${esc(a.id)}">${esc(a.bpName)}</a><span class="excerpt">${esc(a.district)}, <time>${fmtDate(a.at)}</time></span></td><td data-l="Exam">${esc(a.testTitle)}</td><td class="num" data-l="Score">${a.status === 'done' ? pctText(a.percent) : '–'}</td><td data-l="Status">${dotStatus(a)}</td></tr>`)
+        .join('')}</tbody></table>`
     : '<p class="empty slim">Nothing yet.</p>';
+  // Every division together, weighted by how many video answers it has
+  const skillBars = Object.entries(T_SKILLS)
+    .map(([k, label]) => {
+      const rows = d.divisions.filter((r) => typeof r[k] === 'number' && r.answers);
+      const n = rows.reduce((s, r) => s + r.answers, 0);
+      if (!n) return '';
+      const v = Math.round(rows.reduce((s, r) => s + r[k] * r.answers, 0) / n);
+      return `<li><span>${label}</span><b class="num">${v}</b><span class="skill-bar" aria-hidden="true"><i style="width:${v}%"></i></span></li>`;
+    })
+    .join('');
   return `${tiles}
     <div class="dash-grid">
+      <section class="panel"><div class="panel-head"><h2>Video answers by skill</h2></div><p class="panel-text">Average out of 100 across all marked video answers.</p>${skillBars ? `<ul class="skill-bars">${skillBars}</ul>` : '<p class="empty slim">No video answers marked yet.</p>'}</section>
+      <section class="panel"><div class="panel-head"><h2>Recent attempts</h2><a class="go-link" href="#tests">View all</a></div>${activity}</section>
       <section class="panel dash-wide"><div class="panel-head"><h2>Exams</h2></div>${exams}</section>
       <section class="panel"><div class="panel-head"><h2>Leaderboard</h2><p class="key-status">Best score per exam, averaged</p></div>${leaders}</section>
       <section class="panel"><div class="panel-head"><h2>At risk</h2><p class="key-status">${d.atRisk.length || ''}</p></div><p class="panel-text">Failed twice in a row, dropped 20 points or more, or average below the pass mark, and not passed yet.</p>${risk}</section>
       <section class="panel"><div class="panel-head"><h2>Score spread</h2><p class="key-status">Best score per promoter and exam</p></div>${bars}</section>
-      <section class="panel"><div class="panel-head"><h2>Recent activity</h2></div>${activity}</section>
       <section class="panel dash-wide"><div class="panel-head"><h2>Skills by division</h2></div>${skills}</section>
     </div>`;
 }
 
 const passRateBar = (p) => `<span class="result ${p >= 70 ? 'MATCHED' : p >= 40 ? 'PARTIALLY_MATCHED' : 'NOT_MATCHED'}">${pctText(p)}</span>`;
+
+/** A coloured dot and a word, for the dashboard. */
+function dotStatus(s) {
+  if (s.status === 'done') return s.passed ? '<span class="st st-done">Passed</span>' : '<span class="st st-bad">Not passed</span>';
+  if (s.status === 'needs_review') return '<a class="st st-warn" href="#review">Needs review</a>';
+  if (s.status === 'grading') return '<span class="st st-progress">Being marked</span>';
+  return '<span class="st st-new">Not sent yet</span>';
+}
 
 function statusBadge(s) {
   if (s.status === 'done') return `<span class="result ${s.passed ? 'MATCHED' : 'NOT_MATCHED'}"><b>${pctText(s.percent)}</b> ${s.passed ? 'Passed' : 'Not passed'}</span>`;

@@ -68,28 +68,60 @@ async function showList() {
   $('view-course').classList.add('hidden');
   $('view-list').classList.remove('hidden');
   document.title = 'Learn | Script Checker';
-  let list;
+  let list, exams;
   try {
-    list = await getJson(COURSES);
+    // The exams only add numbers to this page: without them it still works
+    [list, exams] = await Promise.all([getJson(COURSES), getJson('/api/tests').catch(() => [])]);
   } catch (e) {
     $('course-list').innerHTML = '';
     return showError(e.message);
   }
+  const rows = list.map((c) => {
+    const p = courseProgress(c.id);
+    const done = Math.min(p.done.length, c.lessonCount);
+    const complete = p.passed || p.examPassed || (!c.questionCount && c.lessonCount > 0 && done === c.lessonCount);
+    return { c, p, done, complete, state: complete ? 'done' : done ? 'progress' : 'new' };
+  });
+  const finished = rows.filter((r) => r.complete).length;
+  const scores = [...rows.map((r) => r.p.best), ...exams.map((t) => t.mine?.best)].filter((n) => typeof n === 'number');
+  $('learn-stats').innerHTML = list.length
+    ? pageStat('Courses done', `${finished} / ${list.length}`) + pageStat('Exams passed', exams.filter((t) => t.mine?.passed).length) + pageStat('Best score', scores.length ? `${Math.round(Math.max(...scores))}%` : '–')
+    : '';
+  $('course-count').textContent = list.length ? `${list.length} course${list.length === 1 ? '' : 's'}` : '';
+
+  // Where you left off: a course you started, or else the first one not started
+  const next = rows.find((r) => r.state === 'progress') || rows.find((r) => r.state === 'new');
+  $('learn-continue').innerHTML = next
+    ? `<section class="panel-card continue" aria-labelledby="continue-title">
+        <div class="continue-text">
+          <p class="lesson-count">${next.done ? 'Continue where you left off' : 'Start here'}</p>
+          <h2 id="continue-title">${esc(next.c.title)}</h2>
+          <p class="muted">${next.done < next.c.lessonCount ? `Lesson ${next.done + 1} of ${next.c.lessonCount}` : next.c.questionCount ? 'Next: the quiz' : 'All lessons done'}</p>
+          ${next.c.lessonCount ? `<div class="progress-line"><span><i style="width:${(next.done / next.c.lessonCount) * 100}%"></i></span><small>${Math.round((next.done / next.c.lessonCount) * 100)}%</small></div>` : ''}
+        </div>
+        <a class="btn btn-ink" href="#${esc(next.c.id)}">${next.done ? 'Continue lesson' : 'Start course'}</a>
+      </section>`
+    : '';
+
+  const STATE = { done: 'Completed', progress: 'In progress', new: 'Not started' };
+  const ACTION = { done: 'Review', progress: 'Continue', new: 'Start' };
   $('course-list').innerHTML = list.length
-    ? list
-        .map((c) => {
-          const p = courseProgress(c.id);
-          const done = Math.min(p.done.length, c.lessonCount);
-          const status = p.passed || p.examPassed ? `<span class="badge ok">${p.examPassed ? 'Exam passed ✓' : 'Quiz passed ✓'}</span>` : done ? `<span class="badge">${done} of ${c.lessonCount} lessons done</span>` : '';
-          return `<a class="course-card" href="#${esc(c.id)}">
-            <h2>${esc(c.title)}</h2>
-            ${c.description ? `<p>${esc(c.description)}</p>` : ''}
-            <p class="course-meta">${c.lessonCount} lesson${c.lessonCount === 1 ? '' : 's'}${c.questionCount ? `, quiz with ${c.questionCount} question${c.questionCount === 1 ? '' : 's'}` : ''}${c.hasExam ? ', spoken exam' : ''}</p>
-            ${status}
-          </a>`;
-        })
-        .join('')
+    ? `<table class="list-table"><thead><tr><th>Course</th><th>Lessons</th><th>Quiz</th><th>Status</th><th><span class="sr">Open</span></th></tr></thead><tbody>${rows
+        .map(({ c, p, done, state }) => `<tr>
+          <td class="cell-main"><a class="row-title course-card" href="#${esc(c.id)}">${esc(c.title)}</a>${c.description ? `<span class="excerpt">${esc(c.description)}</span>` : ''}</td>
+          <td class="num" data-l="Lessons">${done && state !== 'done' ? `${done} of ${c.lessonCount}` : c.lessonCount}</td>
+          <td data-l="Quiz">${!c.questionCount ? '<span class="muted">No quiz</span>' : p.passed ? `Passed, ${Math.round(p.best)}%` : `${c.questionCount} question${c.questionCount === 1 ? '' : 's'}`}${c.hasExam ? `<small class="muted block">${p.examPassed ? 'Spoken exam passed' : 'Spoken exam'}</small>` : ''}</td>
+          <td data-l="Status"><span class="st st-${state}">${STATE[state]}</span></td>
+          <td class="cell-go"><span class="go" aria-hidden="true">${ACTION[state]}</span></td>
+        </tr>`)
+        .join('')}</tbody></table>`
     : '<div class="empty"><p><b>No courses yet</b></p><p>Your admin has not added any courses. Check again later.</p></div>';
+
+  // The next exam not passed yet
+  const exam = exams.find((t) => !t.mine?.passed);
+  $('learn-exam').innerHTML = exam
+    ? `<section class="next-exam"><div><h2>Next exam: ${esc(exam.title)}</h2><p class="muted">${exam.questionCount} question${exam.questionCount === 1 ? '' : 's'}, pass mark ${exam.passMark}%${exam.maxAttempts ? `, ${exam.maxAttempts} attempt${exam.maxAttempts === 1 ? '' : 's'}` : ''}</p></div><a class="go-link" href="/exams#${esc(exam.id)}">See exam</a></section>`
+    : '';
 }
 
 function showCourse(part) {

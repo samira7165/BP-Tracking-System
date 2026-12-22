@@ -13,18 +13,24 @@
   <header class="topbar learn-top">
     <a class="wordmark home-link" href="/learn">Script <mark>Checker</mark></a>
     <nav class="top-nav" aria-label="Main">
-      <a href="/events">Events</a>
+      <a href="/events">Tasks</a>
       <a href="/learn" aria-current="page">Learn</a>
       <a href="/exams">Exams</a>
+      <a href="/">Practice</a>
     </nav>
   </header>
 
   <main class="learn">
     <!-- list of courses -->
     <section id="view-list" class="hidden">
-      <h1 class="learn-h1">Courses</h1>
-      <p class="learn-sub">Learn about the brand and its products, then take the quiz to show what you know.</p>
-      <div id="course-list" class="course-grid"><p class="empty">Loading…</p></div>
+      <div class="page-head">
+        <div><h1 class="learn-h1">Your training</h1><p class="learn-sub">Finish each course and pass its quiz, then take the exam.</p></div>
+        <dl id="learn-stats" class="stats"></dl>
+      </div>
+      <div id="learn-continue"></div>
+      <div class="list-head"><h2>All courses</h2><span id="course-count" class="muted small"></span></div>
+      <div id="course-list"><p class="empty">Loading…</p></div>
+      <div id="learn-exam"></div>
     </section>
 
     <!-- one course -->

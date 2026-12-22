@@ -143,22 +143,21 @@ export class TestsService {
   /** The open exams; or, with a course, the open tests of its lessons and how this BP did in them. */
   async activeTests(courseId?: string, bp?: Bp) {
     const tests = await this.store.listTests(true);
-    if (!courseId) return tests.filter((t) => !t.lessonId).map(summary);
-    const [courses, attempts] = await Promise.all([this.store.courseOutlines(), this.store.attemptsOfBp(bp?.id ?? '')]);
-    const course = courses.get(courseId);
+    const [courses, attempts] = await Promise.all([courseId ? this.store.courseOutlines() : undefined, this.store.attemptsOfBp(bp?.id ?? '')]);
+    const withMine = (t: (typeof tests)[number]) => {
+      const own = attempts.filter((a) => a.testId === t.id);
+      const last = own.at(-1);
+      // The score is only told when the exam shows it
+      const scores = t.showResults === 'none' ? [] : own.filter((a) => a.status === 'done');
+      return {
+        ...summary(t),
+        mine: { attempts: own.length, lastId: last?.id, lastStatus: last?.status, best: scores.length ? Math.max(...scores.map((a) => a.percent ?? 0)) : undefined, passed: scores.some((a) => a.passed) },
+      };
+    };
+    if (!courseId) return tests.filter((t) => !t.lessonId).map(withMine);
+    const course = courses?.get(courseId);
     if (!course?.active) return [];
-    return tests
-      .filter((t) => t.courseId === courseId && course.lessons.some((l) => l.id === t.lessonId))
-      .map((t) => {
-        const own = attempts.filter((a) => a.testId === t.id);
-        const last = own.at(-1);
-        // The score is only told when the exam shows it
-        const scores = t.showResults === 'none' ? [] : own.filter((a) => a.status === 'done');
-        return {
-          ...summary(t),
-          mine: { attempts: own.length, lastId: last?.id, lastStatus: last?.status, best: scores.length ? Math.max(...scores.map((a) => a.percent ?? 0)) : undefined, passed: scores.some((a) => a.passed) },
-        };
-      });
+    return tests.filter((t) => t.courseId === courseId && course.lessons.some((l) => l.id === t.lessonId)).map(withMine);
   }
 
   /** One exam before it is started, with the script to read. */

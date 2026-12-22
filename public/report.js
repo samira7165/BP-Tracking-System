@@ -1,6 +1,8 @@
 // Shared by the recording page and the admin dashboard: helpers + report view.
 const $ = (id) => document.getElementById(id);
 
+/** One number at the top of a page: <dl class="stats"> holds them. */
+const pageStat = (label, value) => `<div><dt>${label}</dt><dd>${value}</dd></div>`;
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmtTime = (sec) => `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
 const fmtDate = (iso) => new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });

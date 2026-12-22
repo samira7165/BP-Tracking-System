@@ -73,22 +73,36 @@ async function showList() {
   setNav(false);
   tests = await call(`${API}/tests`);
   const el = $('test-list');
+  const scores = tests.map((t) => t.mine?.best).filter((n) => typeof n === 'number');
+  $('exam-stats').innerHTML = tests.length
+    ? pageStat('Open exams', tests.length) + pageStat('Passed', tests.filter((t) => t.mine?.passed).length) + pageStat('Best score', scores.length ? `${Math.round(Math.max(...scores))}%` : '–')
+    : '';
+  $('test-count').textContent = tests.length ? `${tests.length} exam${tests.length === 1 ? '' : 's'}` : '';
   if (!tests.length) {
     el.innerHTML = '<p class="empty"><b>No exams are open right now.</b><br />Check again later.</p>';
     return;
   }
-  el.innerHTML = tests
+  el.innerHTML = `<table class="list-table"><thead><tr><th>Exam</th><th>Questions</th><th>Pass mark</th><th>Status</th><th><span class="sr">Open</span></th></tr></thead><tbody>${tests
     .map((t) => {
       const parts = Object.entries(t.types).filter(([, n]) => n).map(([k, n]) => `${n} ${TYPE_LABEL[k].toLowerCase()}`);
       const resume = store.get(attemptKey(t.id));
-      return `<a class="course-card" href="#${esc(t.id)}">
-        <h2>${esc(t.title)}</h2>
-        ${t.description ? `<p>${esc(t.description.slice(0, 180))}${t.description.length > 180 ? '…' : ''}</p>` : ''}
-        <p class="course-meta">${t.questionCount} question${t.questionCount === 1 ? '' : 's'}: ${parts.join(', ')}</p>
-        <p class="course-meta tx-meta">Pass mark ${t.passMark}%${t.maxAttempts ? `, ${t.maxAttempts} attempt${t.maxAttempts === 1 ? '' : 's'}` : ''}${resume ? ', <b>You have an attempt here</b>' : ''}</p>
-      </a>`;
+      const m = t.mine || {};
+      const [state, label, go] = m.passed
+        ? ['done', `Passed${typeof m.best === 'number' ? `, ${Math.round(m.best)}%` : ''}`, 'See result']
+        : resume
+          ? ['progress', 'You have an attempt here', 'Continue']
+          : m.attempts
+            ? ['progress', `${m.attempts} attempt${m.attempts === 1 ? '' : 's'}${typeof m.best === 'number' ? `, best ${Math.round(m.best)}%` : ''}`, 'Open']
+            : ['new', 'Not started', 'Start'];
+      return `<tr>
+        <td class="cell-main"><a class="row-title course-card" href="#${esc(t.id)}">${esc(t.title)}</a>${t.description ? `<span class="excerpt">${esc(t.description.slice(0, 180))}</span>` : ''}</td>
+        <td data-l="Questions">${t.questionCount}<small class="muted block">${parts.join(', ')}</small></td>
+        <td class="num" data-l="Pass mark">${t.passMark}%${t.maxAttempts ? `<small class="muted block">${t.maxAttempts} attempt${t.maxAttempts === 1 ? '' : 's'}</small>` : ''}</td>
+        <td data-l="Status"><span class="st st-${state}">${label}</span></td>
+        <td class="cell-go"><span class="go" aria-hidden="true">${go}</span></td>
+      </tr>`;
     })
-    .join('');
+    .join('')}</tbody></table>`;
 }
 
 /** The script the admin gave for reading: text, a PDF, or both. */
@@ -195,8 +209,48 @@ function renderTake() {
   $('take-script').classList.toggle('hidden', !sub.script);
   $('take-script').innerHTML = sub.script ? `<summary>Read the script again</summary>${studyHtml(sub.script)}` : '';
   $('take-questions').innerHTML = sub.questions.map(questionHtml).join('');
+  const total = sub.questions.reduce((n, q) => n + (q.marks || 0), 0);
+  $('take-marks').innerHTML = `<div><dt>Total marks</dt><dd>${total}</dd></div>${sub.passMark ? `<div><dt>Pass mark</dt><dd>${sub.passMark}%</dd></div>` : ''}`;
   showError('take-error');
   updateProgress();
+  watchCurrent();
+}
+
+/** Jump to a question from the box of numbers. */
+window.goQuestion = (i) => {
+  const q = sub.questions[i];
+  const li = q && $('q-' + q.id);
+  if (!li) return;
+  pinned = Date.now();
+  markCurrent(i);
+  li.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+  li.querySelector('input, textarea, button')?.focus({ preventScroll: true });
+};
+
+function markCurrent(i) {
+  document.querySelectorAll('#take-grid button').forEach((b, n) => b.classList.toggle('now', n === i));
+}
+
+/** The question being answered, or else the one on screen, gets an outline on its number. */
+let currentWatch;
+let pinned = 0; // just jumped: the scroll that follows does not move the outline
+function watchCurrent() {
+  currentWatch?.disconnect();
+  const list = $('take-questions');
+  const indexOf = (li) => sub.questions.findIndex((q) => 'q-' + q.id === li?.id);
+  list.onfocusin = (e) => {
+    const i = indexOf(e.target.closest('#take-questions > li'));
+    if (i >= 0) markCurrent(i);
+  };
+  if (!('IntersectionObserver' in window)) return;
+  currentWatch = new IntersectionObserver(
+    (entries) => {
+      const seen = entries.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
+      if (seen && Date.now() - pinned > 1500) markCurrent(indexOf(seen.target));
+    },
+    { rootMargin: '-20% 0px -55% 0px' },
+  );
+  list.querySelectorAll(':scope > li').forEach((li) => currentWatch.observe(li));
 }
 
 function questionHtml(q, i) {
@@ -222,6 +276,10 @@ const savedLabel = (q) => (!answered(q) ? '' : q.type === 'video' ? '✓ Video s
 function updateProgress() {
   const done = sub.questions.filter(answered).length;
   $('take-progress').innerHTML = `<b>${done}</b> of ${sub.questions.length} answered`;
+  const now = document.querySelector('#take-grid .now')?.dataset.i;
+  $('take-grid').innerHTML = sub.questions
+    .map((q, i) => `<button type="button" class="${answered(q) ? 'done' : ''}${String(i) === now ? ' now' : ''}" data-i="${i}" onclick="goQuestion(${i})" aria-label="Question ${i + 1}, ${answered(q) ? 'answered' : 'no answer yet'}">${i + 1}</button>`)
+    .join('');
   const left = sub.questions.length - done;
   $('submit-hint').textContent = left ? `${left} question${left === 1 ? ' has' : 's have'} no answer yet and will get 0 marks.` : 'Every question is answered.';
 }
