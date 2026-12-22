@@ -67,7 +67,7 @@ window.addEventListener('hashchange', () => me && route());
 async function showList() {
   $('view-course').classList.add('hidden');
   $('view-list').classList.remove('hidden');
-  document.title = 'Learn · Script Checker';
+  document.title = 'Learn | Script Checker';
   let list;
   try {
     list = await getJson(COURSES);
@@ -84,7 +84,7 @@ async function showList() {
           return `<a class="course-card" href="#${esc(c.id)}">
             <h2>${esc(c.title)}</h2>
             ${c.description ? `<p>${esc(c.description)}</p>` : ''}
-            <p class="course-meta">${c.lessonCount} lesson${c.lessonCount === 1 ? '' : 's'}${c.questionCount ? ` · quiz with ${c.questionCount} question${c.questionCount === 1 ? '' : 's'}` : ''}${c.hasExam ? ' · spoken exam' : ''}</p>
+            <p class="course-meta">${c.lessonCount} lesson${c.lessonCount === 1 ? '' : 's'}${c.questionCount ? `, quiz with ${c.questionCount} question${c.questionCount === 1 ? '' : 's'}` : ''}${c.hasExam ? ', spoken exam' : ''}</p>
             ${status}
           </a>`;
         })
@@ -95,7 +95,7 @@ async function showList() {
 function showCourse(part) {
   $('view-list').classList.add('hidden');
   $('view-course').classList.remove('hidden');
-  document.title = `${course.title} · Learn`;
+  document.title = `${course.title} | Learn`;
   $('course-title').textContent = course.title;
   const lessons = course.lessons;
   // Default: the first lesson not done yet, or the quiz
@@ -120,9 +120,9 @@ function renderNav(active) {
   const total = course.lessons.length;
   const done = course.lessons.filter((l) => p.done.includes(l.id)).length;
   $('course-bar').style.width = total ? `${(done / total) * 100}%` : '0';
-  $('course-progress').textContent = total ? `${done} of ${total} lessons done${p.passed ? ' · quiz passed' : ''}` : '';
+  $('course-progress').textContent = total ? `${done} of ${total} lessons done${p.passed ? ', quiz passed' : ''}` : '';
   const tests = (id) => course.tests.filter((t) => t.lessonId === id);
-  /** " · test passed" next to a lesson that has one */
+  /** ", test passed" next to a lesson that has one */
   const testNote = (id) => (tests(id).length ? `<small class="lesson-test-note">${tests(id).every((t) => t.mine.passed) ? 'Test passed ✓' : 'Has a test'}</small>` : '');
   const item = (href, label, state, current) =>
     `<li class="${state}${current ? ' current' : ''}"><a href="${href}"${current ? ' aria-current="step"' : ''}><span class="dot" aria-hidden="true"></span>${label}</a></li>`;
@@ -225,7 +225,7 @@ function showQuiz() {
     .map(
       (q, i) => `<li class="question">
         <fieldset>
-          <legend>${esc(q.question)}</legend>
+          <legend>${i + 1}. ${esc(q.question)}</legend>
           ${q.options
             .map((o, j) => `<label class="option"><input type="radio" name="q${i}" value="${j}" /> <span>${esc(o)}</span></label>`)
             .join('')}
@@ -325,7 +325,7 @@ async function showPractice() {
         .map((x, i) => {
           const state = x.lastStatus === 'done' ? `<b>${Math.round(x.percent ?? 0)}%</b>` : PRACTICE_STATE[x.lastStatus] || 'Not started';
           const sent = x.lastId && x.lastStatus !== 'in_progress';
-          return `<li><span>Practice ${p.practices.length - i}<small>${x.types.length > 1 ? 'All three' : PRACTICE_TYPE[x.types[0]]} · ${fmtDate(x.createdAt)}</small></span><span>${state}</span>${sent ? `<a class="btn" href="/exams#attempt/${esc(x.lastId)}">See the result</a>` : ''}</li>`;
+          return `<li><span>Practice ${p.practices.length - i}<small>${x.types.length > 1 ? 'All three' : PRACTICE_TYPE[x.types[0]]}, ${fmtDate(x.createdAt)}</small></span><span>${state}</span>${sent ? `<a class="btn" href="/exams#attempt/${esc(x.lastId)}">See the result</a>` : ''}</li>`;
         })
         .join('')}</ul>`
     : '';

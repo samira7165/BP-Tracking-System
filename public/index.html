@@ -3,10 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Record your pitch · Script Checker</title>
+  <title>Record your pitch | Script Checker</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-  <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin />
-  <link rel="preload" href="/fonts/space-grotesk-700-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/fonts/anek-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="/style.css" />
   <link rel="stylesheet" href="/record/record.css" />
 </head>
@@ -14,16 +13,13 @@
   <a class="rx-skip" href="#main">Skip to content</a>
 
   <header class="rx-header">
-    <a class="rx-logo" href="/events">
-      <span class="rx-logo-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h8A1.5 1.5 0 0 1 14 7.5v9a1.5 1.5 0 0 1-1.5 1.5h-8A1.5 1.5 0 0 1 3 16.5zM14 10.5l5.5-3v9l-5.5-3" /></svg></span>
-      Script Checker
-    </a>
+    <a class="wordmark rx-logo" href="/events">Script <mark>Checker</mark></a>
     <nav class="rx-nav" aria-label="Main">
       <a href="/events" aria-current="true">Events</a>
       <a href="/learn">Learn</a>
       <a href="/exams">Exams</a>
     </nav>
-    <p id="rec-pill" class="rx-rec-pill" hidden><i aria-hidden="true"></i>Recording · <span id="rec-pill-time">0:00</span></p>
+    <p id="rec-pill" class="rx-rec-pill" hidden><i aria-hidden="true"></i>Recording <span id="rec-pill-time">0:00</span></p>
   </header>
 
   <main id="main" class="rx">
@@ -33,8 +29,8 @@
     <section id="view-studio" hidden data-state="off">
       <div class="rx-title">
         <div>
-          <p class="rx-eyebrow" id="eyebrow">Record</p>
           <h1 class="rx-h1">Record your pitch</h1>
+          <p class="rx-eyebrow" id="eyebrow"></p>
           <p class="rx-lead" id="lead">Read the script to the camera. The AI checks what you say, how you say it and how you present yourself.</p>
         </div>
         <ol class="rx-steps" aria-label="Steps">
@@ -76,7 +72,7 @@
 
           <div class="rx-progress" id="rec-progress" hidden>
             <div class="rx-bar" aria-hidden="true"><i id="rec-fill"></i><span class="rx-min" id="rec-min" title="Minimum length"></span></div>
-            <p><span id="rec-elapsed">0:00</span> <span class="rx-muted">· goal <span id="rec-goal"></span></span></p>
+            <p><span id="rec-elapsed">0:00</span> <span class="rx-muted">of a goal of <span id="rec-goal"></span></span></p>
           </div>
 
           <div class="rx-review-meta" id="review-meta" hidden></div>

@@ -24,9 +24,9 @@ function render() {
   const running = events.filter((e) => e.startsOn <= now && e.endsOn >= now);
   const coming = events.filter((e) => e.startsOn > now);
   const past = events.filter((e) => e.endsOn < now).reverse();
-  const section = (title, list) => (list.length ? `<h2 class="ev-group">${title}</h2><ul class="ev-list">${list.map(card).join('')}</ul>` : '');
+  const section = (title, list, now) => (list.length ? `<h2 class="ev-group">${title}</h2><ul class="ev-list${now ? ' ev-now' : ''}">${list.map(card).join('')}</ul>` : '');
   $('events').innerHTML = events.length
-    ? section('Today', running) + section('Coming up', coming) + section('Past', past)
+    ? section('Today', running, true) + section('Coming up', coming) + section('Past', past)
     : '<div class="empty"><p><b>No events yet</b></p><p>When your admin puts you on an event, you see it here with your task.</p></div>';
 }
 
@@ -53,10 +53,10 @@ function recordedLine(id) {
 function card(e) {
   const t = e.task;
   const id = esc(e.id);
-  const times = [t.startedAt && `Started ${fmtDate(t.startedAt)}`, t.doneAt && `Done ${fmtDate(t.doneAt)}`].filter(Boolean).join(' · ');
+  const times = [t.startedAt && `Started ${fmtDate(t.startedAt)}`, t.doneAt && `Done ${fmtDate(t.doneAt)}`].filter(Boolean).join(', ');
   return `<li class="panel-card ev-card" id="ev-${id}">
     <div class="ev-head"><h3>${esc(e.title)}</h3><span class="ev-status ${t.status}">${STATUS[t.status]}</span></div>
-    <p class="ev-meta"><b>${fmtDays(e.startsOn, e.endsOn)}</b>${e.place ? ` · ${esc(e.place)}` : ''}</p>
+    <p class="ev-meta"><b>${fmtDays(e.startsOn, e.endsOn)}</b>${e.place ? `, ${esc(e.place)}` : ''}</p>
     ${e.description ? `<p class="ev-text">${esc(e.description)}</p>` : ''}
     <div class="ev-task"><h4>Your task</h4><p class="ev-text">${esc(t.task)}</p></div>
     <div class="ev-rec"><p class="muted small">${times ? `${times}<br />` : ''}${recordedLine(e.id)}</p>${e.endsOn >= today() ? `<a class="btn" href="/?event=${id}">Record for this event</a>` : ''}</div>

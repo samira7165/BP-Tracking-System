@@ -141,7 +141,7 @@ function route() {
   if (view === 'promoters') showPromoters();
   else loadBps().catch(() => undefined); // the number waiting for approval
   document.querySelectorAll('.side nav a').forEach((a) => {
-    if (view === a.dataset.view || view + 's' === a.dataset.view || (view === 'exam' && a.dataset.view === 'courses') || (view === 'submission' && a.dataset.view === 'tests')) a.setAttribute('aria-current', 'page');
+    if (view === a.dataset.view || view + 's' === a.dataset.view || (view === 'exam' && a.dataset.view === 'courses') || (view === 'submission' && a.dataset.view === 'tests')) { a.setAttribute('aria-current', 'page'); a.parentElement.scrollTo({ left: a.offsetLeft - a.parentElement.offsetLeft - 48 }); }
     else a.removeAttribute('aria-current');
   });
   showSetup();

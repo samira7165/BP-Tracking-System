@@ -163,7 +163,7 @@ function markKeywords(text, keywords) {
   return html + esc(t.slice(last));
 }
 
-const LANGUAGE = { en: 'In English', bn: 'In Bangla' };
+const LANGUAGE = { en: 'in English', bn: 'in Bangla' };
 
 /** Camera or microphone only, from the chosen script. Switching type closes what is open. */
 function applyMode() {
@@ -207,7 +207,7 @@ function showScript() {
   }
   const n = Pace.countWords(s.text);
   const t = target();
-  $('script-meta').textContent = `${Pace.durationLabel(t.estimate)} · ${n} words · ${LANGUAGE[s.language] || 'English or Bangla'}`;
+  $('script-meta').textContent = `${Pace.durationLabel(t.estimate)}, ${n} words, ${LANGUAGE[s.language] || 'in English or Bangla'}`.replace(/^a/, 'A');
   $('chip-target').textContent = `Target ${Pace.rangeLabel(t)}`;
   $('chip-target').hidden = false;
   words.lines = Pace.scriptLines(s.text);
@@ -219,7 +219,7 @@ function showScript() {
   $('rec-goal').textContent = Pace.rangeLabel(t);
   applyMode();
   const takes = store.get('sc_take_counts', {});
-  $('eyebrow').textContent = `Record · ${s.title} · Take ${(takes[s.id] || 0) + 1}`;
+  $('eyebrow').textContent = `${s.title}, take ${(takes[s.id] || 0) + 1}`;
   render();
 }
 
@@ -451,9 +451,9 @@ function updateLive() {
   if (transcript?.supported && !transcript.failed) {
     const wpm = Pace.wordsPerMinute(spoken, sec);
     const rating = Pace.paceRating(wpm);
-    hint('hint-pace', rating === null ? 'Pace: listening…' : `Pace ${wpm} wpm · ${rating === 'good' ? 'good' : rating === 'slow' ? 'a bit slow' : 'a bit fast'}`, rating === null ? '' : rating === 'good' ? 'good' : 'watch');
+    hint('hint-pace', rating === null ? 'Pace: listening…' : `Pace ${wpm} wpm, ${rating === 'good' ? 'good' : rating === 'slow' ? 'a bit slow' : 'a bit fast'}`, rating === null ? '' : rating === 'good' ? 'good' : 'watch');
     const f = countFillers(text);
-    hint('hint-fillers', `Filler words ${f.count}${f.count > 3 ? ' · try to pause instead' : ''}`, f.count > 3 ? 'watch' : 'good');
+    hint('hint-fillers', `Filler words ${f.count}${f.count > 3 ? ', try to pause instead' : ''}`, f.count > 3 ? 'watch' : 'good');
   } else if (transcript?.failed) {
     $('hint-pace').hidden = $('hint-fillers').hidden = true;
   }
@@ -473,7 +473,7 @@ function updateLive() {
     li.querySelector('[data-sr]').textContent = li.dataset.done ? ' (said)' : i === current ? ' (next)' : '';
   });
   const done = items.filter((li) => li.dataset.done).length;
-  $('prompter-head').textContent = items.length ? `Point ${Math.min(done + 1, items.length)} of ${items.length}${done === items.length ? ' · all said' : ''}` : `Line ${line + 1} of ${words.lines.length}`;
+  $('prompter-head').textContent = items.length ? `Point ${Math.min(done + 1, items.length)} of ${items.length}${done === items.length ? ', all said' : ''}` : `Line ${line + 1} of ${words.lines.length}`;
 }
 
 function hint(id, text, kind) {
@@ -486,7 +486,7 @@ function hint(id, text, kind) {
 function updateEye() {
   if (state !== 'recording') return;
   if (!checks.eye) return void ($('hint-eye').hidden = true);
-  hint('hint-eye', checks.eye === 'steady' ? 'Eye contact · steady' : 'Eye contact · looking away', checks.eye === 'steady' ? 'good' : 'watch');
+  hint('hint-eye', checks.eye === 'steady' ? 'Eye contact: steady' : 'Eye contact: looking away', checks.eye === 'steady' ? 'good' : 'watch');
 }
 
 let lastLine = -2;

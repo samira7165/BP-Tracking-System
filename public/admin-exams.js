@@ -80,7 +80,7 @@ async function openExam(courseId, id) {
   const actions = `<a class="btn" href="${esc(a.videoUrl)}" download="${esc(`${a.courseTitle} - ${a.bpName} - exam`.replace(/[\\/:*?"<>|]+/g, ''))}">${icon('download')}Download video</a>
     <button class="btn" onclick="rerunExam('${a.id}')">${icon('redo')}Re-run</button>
     <button class="btn btn-danger" onclick="deleteExam('${a.id}')">Delete</button>`;
-  const head = `<div class="rp-head"><div><h2>${esc(a.bpName)}</h2><p class="rp-by">Spoken exam · ${esc(a.courseTitle)} · ${fmtDate(a.createdAt)}</p></div><div class="rp-actions">${actions}</div></div>`;
+  const head = `<div class="rp-head"><div><h2>${esc(a.bpName)}</h2><p class="rp-by">Spoken exam, ${esc(a.courseTitle)}, ${fmtDate(a.createdAt)}</p></div><div class="rp-actions">${actions}</div></div>`;
   if (a.status !== 'done' && a.status !== 'failed') {
     el.innerHTML = `${head}<p class="status-line">${a.queue?.ahead ? `In the queue, ${a.queue.ahead} ahead.` : 'The AI is checking this exam…'}</p>`;
     examReportPoll = setTimeout(() => openExam(courseId, id), 3000);
@@ -106,7 +106,7 @@ async function openExam(courseId, id) {
         .join('')}</ul>` : ''}
     </section>
     <section class="rp-look">
-      <div class="rp-look-head"><h3>Speaking style</h3><p class="rp-look-score">${s.wordsPerMinute ? `${s.wordsPerMinute} words/min · ` : ''}${s.fillerCount} filler word${s.fillerCount === 1 ? '' : 's'}</p></div>
+      <div class="rp-look-head"><h3>Speaking style</h3><p class="rp-look-score">${s.wordsPerMinute ? `${s.wordsPerMinute} words/min, ` : ''}${s.fillerCount} filler word${s.fillerCount === 1 ? '' : 's'}</p></div>
       <dl class="rp-aspects">${examRatings(r.delivery, EXAM_DELIVERY)}</dl>
     </section>
     <section class="rp-look">

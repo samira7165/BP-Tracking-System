@@ -15,7 +15,7 @@ function route() {
   const signUp = location.hash === '#signup';
   $('signin-form').classList.toggle('hidden', signUp);
   $('signup-form').classList.toggle('hidden', !signUp);
-  document.title = `${signUp ? 'Make an account' : 'Sign in'} · Script Checker`;
+  document.title = `${signUp ? 'Make an account' : 'Sign in'} | Script Checker`;
 }
 window.addEventListener('hashchange', route);
 

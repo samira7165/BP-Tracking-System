@@ -84,8 +84,8 @@ async function showList() {
       return `<a class="course-card" href="#${esc(t.id)}">
         <h2>${esc(t.title)}</h2>
         ${t.description ? `<p>${esc(t.description.slice(0, 180))}${t.description.length > 180 ? '…' : ''}</p>` : ''}
-        <p class="course-meta">${t.questionCount} question${t.questionCount === 1 ? '' : 's'} · ${parts.join(', ')}</p>
-        <p class="course-meta tx-meta">Pass mark ${t.passMark}%${t.maxAttempts ? ` · ${t.maxAttempts} attempt${t.maxAttempts === 1 ? '' : 's'}` : ''}${resume ? ' · <b>You have an attempt here</b>' : ''}</p>
+        <p class="course-meta">${t.questionCount} question${t.questionCount === 1 ? '' : 's'}: ${parts.join(', ')}</p>
+        <p class="course-meta tx-meta">Pass mark ${t.passMark}%${t.maxAttempts ? `, ${t.maxAttempts} attempt${t.maxAttempts === 1 ? '' : 's'}` : ''}${resume ? ', <b>You have an attempt here</b>' : ''}</p>
       </a>`;
     })
     .join('');
@@ -190,7 +190,7 @@ async function openAttempt(id) {
 function renderTake() {
   show('take');
   setNav(sub.practice);
-  $('take-who').textContent = `${sub.bpName} · ${sub.district}, ${sub.division}${sub.practice ? '' : ` · attempt ${sub.attemptNo}${sub.maxAttempts ? ` of ${sub.maxAttempts}` : ''}`}`;
+  $('take-who').textContent = `${sub.bpName}, ${sub.district}, ${sub.division}${sub.practice ? '' : `, attempt ${sub.attemptNo}${sub.maxAttempts ? ` of ${sub.maxAttempts}` : ''}`}`;
   $('take-title').textContent = sub.testTitle;
   $('take-script').classList.toggle('hidden', !sub.script);
   $('take-script').innerHTML = sub.script ? `<summary>Read the script again</summary>${studyHtml(sub.script)}` : '';
@@ -200,7 +200,7 @@ function renderTake() {
 }
 
 function questionHtml(q, i) {
-  const head = `<div class="tx-q-head"><span class="tx-type">${TYPE_LABEL[q.type]}${CHECKS[q.videoCheck] ? ` · ${CHECKS[q.videoCheck].label}` : ''}</span><span class="muted">${q.marks} mark${q.marks === 1 ? '' : 's'}</span></div>
+  const head = `<div class="tx-q-head"><span class="tx-type">${TYPE_LABEL[q.type]}${CHECKS[q.videoCheck] ? `, ${CHECKS[q.videoCheck].label}` : ''}</span><span class="muted">${q.marks} mark${q.marks === 1 ? '' : 's'}</span></div>
     <h2 class="tx-prompt"><span class="tx-n">${i + 1}.</span> ${esc(q.prompt)}</h2>`;
   let body = '';
   if (q.type === 'mcq') {
@@ -289,7 +289,7 @@ function renderResult() {
   show('result');
   setBack('result', sub);
   const el = $('result');
-  const head = `<p class="lesson-count">${esc(sub.bpName)}${sub.practice ? '' : ` · attempt ${sub.attemptNo}`}</p><h1 class="lesson-title">${esc(sub.testTitle)}</h1>`;
+  const head = `<p class="lesson-count">${esc(sub.bpName)}${sub.practice ? '' : `, attempt ${sub.attemptNo}`}</p><h1 class="lesson-title">${esc(sub.testTitle)}</h1>`;
   clearTimeout(pollId);
   if (sub.status === 'grading') {
     el.innerHTML = `${head}<div class="tx-wait"><span class="tx-spinner" aria-hidden="true"></span><div><b>Your answers were sent.</b><p class="muted">The AI is marking them${sub.queue ? `; ${sub.queue} ahead of you in line` : ''}. This page updates by itself, and you can come back to it later.</p></div></div>`;
@@ -348,7 +348,7 @@ function feedbackHtml(q, i) {
         .join('')}</dl>`
     : '';
   const m = q.metrics;
-  const numbers = m ? `<p class="muted tx-nums">${[m.wordsPerMinute ? `${m.wordsPerMinute} words a minute` : '', `${m.fillerCount} filler word${m.fillerCount === 1 ? '' : 's'}`, m.longPauses !== undefined ? `${m.longPauses} long pause${m.longPauses === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ')}</p>` : '';
+  const numbers = m ? `<p class="muted tx-nums">${[m.wordsPerMinute ? `${m.wordsPerMinute} words a minute` : '', `${m.fillerCount} filler word${m.fillerCount === 1 ? '' : 's'}`, m.longPauses !== undefined ? `${m.longPauses} long pause${m.longPauses === 1 ? '' : 's'}` : ''].filter(Boolean).join(', ')}</p>` : '';
   const points = q.keyPoints?.length ? `<ul class="kw-list">${q.keyPoints.map((p) => `<li class="${p.covered ? 'yes' : 'no'}"><span class="kw-mark" aria-hidden="true">${p.covered ? '✓' : '✗'}</span>${esc(p.point)}</li>`).join('')}</ul>` : '';
   return `<li class="${full ? '' : q.awarded > 0 ? 'part' : 'wrong'}">
     <div class="tx-fb-head"><p class="answer-q">${i + 1}. ${esc(q.prompt)}</p><span class="mark">${Math.round(q.awarded * 100) / 100}/${q.marks}</span></div>

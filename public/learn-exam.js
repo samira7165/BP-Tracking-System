@@ -210,7 +210,7 @@ function showExamResult(r) {
       .map((p) => `<li class="${p.covered ? 'right' : 'wrong'}"><p class="answer-q"><span class="mark" aria-hidden="true">${p.covered ? '✓' : '✗'}</span> ${esc(p.point)}</p>${p.note ? `<p class="answer-a">${esc(p.note)}</p>` : ''}</li>`)
       .join('')}</ul>` : ''}
     <h3 class="exam-h3">How you spoke</h3>
-    <p class="exam-stats">${s.wordsPerMinute ? `${s.wordsPerMinute} words per minute · ` : ''}${s.fillerCount} filler word${s.fillerCount === 1 ? '' : 's'}${s.durationSec ? ` · ${fmtTime(s.durationSec)} long` : ''}</p>
+    <p class="exam-stats">${s.wordsPerMinute ? `${s.wordsPerMinute} words per minute, ` : ''}${s.fillerCount} filler word${s.fillerCount === 1 ? '' : 's'}${s.durationSec ? `, ${fmtTime(s.durationSec)} long` : ''}</p>
     <dl class="rp-aspects">${ratingRows(x.delivery, DELIVERY)}</dl>
     <h3 class="exam-h3">Your body language</h3>
     <dl class="rp-aspects">${ratingRows(x.bodyLanguage, BODY)}</dl>

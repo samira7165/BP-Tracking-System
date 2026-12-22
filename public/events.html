@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Events · Script Checker</title>
+  <title>Events | Script Checker</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-  <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/fonts/anek-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="/style.css" />
 </head>
 <body class="page-learn">
@@ -22,11 +22,13 @@
     <h1 class="learn-h1">My events</h1>
     <p class="learn-sub">The events you are assigned to and what you have to do there.</p>
     <p id="load-error" class="error hidden" role="alert"></p>
+    <div class="ev-layout">
+    <div id="events" aria-live="polite"><p class="empty">Loading…</p></div>
     <section class="panel-card ev-record">
       <div><h2>Record your pitch</h2><p class="muted">Read a script to the camera. The AI checks what you say and how you say it.</p></div>
       <a class="btn" href="/">Record</a>
     </section>
-    <div id="events" aria-live="polite"><p class="empty">Loading…</p></div>
+    </div>
     <section id="timetable" class="hidden" aria-labelledby="timetable-title"><h2 id="timetable-title" class="ev-group">My timetable</h2><p class="learn-sub">When you recorded, and for which event.</p><div id="timetable-list"></div></section>
   </main>
 

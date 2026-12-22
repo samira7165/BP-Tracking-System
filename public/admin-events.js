@@ -57,7 +57,7 @@ function renderEvent() {
   const e = editingEvent;
   const done = e.tasks.filter((t) => t.status === 'done').length;
   $('event-editor').innerHTML = `
-    <div class="view-head"><div><h1>${e.id ? esc(e.title || 'Event') : 'New event'}</h1><p class="view-sub">${e.id ? `${fmtDays(e.startsOn, e.endsOn)} · ${done} of ${e.tasks.length} done` : ''}</p></div></div>
+    <div class="view-head"><div><h1>${e.id ? esc(e.title || 'Event') : 'New event'}</h1><p class="view-sub">${e.id ? `${fmtDays(e.startsOn, e.endsOn)}, ${done} of ${e.tasks.length} done` : ''}</p></div></div>
     <form id="event-form" novalidate>
       <section class="panel">
         <div class="panel-head"><h2>About the event</h2></div>
@@ -114,11 +114,11 @@ async function showEventRecordings(id) {
 
 function personHtml(t, i) {
   return `<li class="edit-item">
-    <div class="edit-head"><b>${esc(t.bpName)} <small class="muted">${esc(t.phone)} · ${esc(t.district)}${t.blocked ? ' · account blocked' : ''}</small></b><span>
+    <div class="edit-head"><b>${esc(t.bpName)} <small class="muted">${esc(t.phone)}, ${esc(t.district)}${t.blocked ? ', account blocked' : ''}</small></b><span>
       ${t.status ? `<span class="ev-status ${t.status}">${EV_STATUS[t.status]}</span>` : ''}<button type="button" class="link link-danger" onclick="removePerson(${i})">Remove</button></span></div>
     <div class="field"><label for="ev-task-${i}">Task</label><textarea id="ev-task-${i}" rows="2" maxlength="2000" placeholder="What this person has to do">${esc(t.task)}</textarea></div>
     ${t.note ? `<p class="ev-note"><b>Note:</b> ${esc(t.note)}</p>` : ''}
-    ${t.doneAt || t.startedAt ? `<p class="muted small">${t.startedAt ? `Started ${fmtDate(t.startedAt)}` : ''}${t.doneAt ? ` · Done ${fmtDate(t.doneAt)}` : ''}</p>` : ''}
+    ${t.doneAt || t.startedAt ? `<p class="muted small">${t.startedAt ? `Started ${fmtDate(t.startedAt)}` : ''}${t.doneAt ? `, Done ${fmtDate(t.doneAt)}` : ''}</p>` : ''}
   </li>`;
 }
 

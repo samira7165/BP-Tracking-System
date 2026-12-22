@@ -97,24 +97,24 @@ function statsHtml(d) {
     .join('')}</div>`;
   const exams = d.exams.length
     ? `<table class="results"><thead><tr><th>Exam</th><th class="num">Attempts</th><th class="num">Promoters</th><th class="num">Average</th><th class="num">Pass rate</th><th class="num">Passed</th></tr></thead><tbody>${d.exams
-        .map((e) => `<tr><td class="cell-main"><b>${esc(e.title)}</b></td><td class="num">${e.attempts}</td><td class="num">${e.promoters}</td><td class="num">${pctText(e.averagePercent)}</td><td class="num">${passRateBar(e.passRate)}</td><td class="num">${e.passedPromoters}</td></tr>`)
+        .map((e) => `<tr><td class="cell-main"><b>${esc(e.title)}</b></td><td class="num" data-l="Attempts">${e.attempts}</td><td class="num" data-l="Promoters">${e.promoters}</td><td class="num" data-l="Average">${pctText(e.averagePercent)}</td><td class="num" data-l="Pass rate">${passRateBar(e.passRate)}</td><td class="num" data-l="Passed">${e.passedPromoters}</td></tr>`)
         .join('')}</tbody></table>`
     : '<p class="empty slim">Nothing marked yet.</p>';
   const leaders = d.leaderboard.length
     ? `<ol class="leaders">${d.leaderboard
-        .map((l) => `<li><span class="rank">${l.rank}</span><span class="who"><b>${esc(l.bpName)}</b><small>${esc(l.district)}, ${esc(l.division)} · ${l.passed}/${l.exams} passed</small></span><b class="num">${pctText(l.percent)}</b></li>`)
+        .map((l) => `<li><span class="rank">${l.rank}</span><span class="who"><b>${esc(l.bpName)}</b><small>${esc(l.district)}, ${esc(l.division)}, ${l.passed}/${l.exams} passed</small></span><b class="num">${pctText(l.percent)}</b></li>`)
         .join('')}</ol>`
     : '<p class="empty slim">Nobody yet.</p>';
   const risk = d.atRisk.length
     ? `<ul class="risk">${d.atRisk
-        .map((r) => `<li><div><b>${esc(r.bpName)}</b> <small class="muted">${esc(r.district)}, ${esc(r.division)} · ${esc(r.testTitle)} · ${r.attempts} attempt${r.attempts === 1 ? '' : 's'}, last ${pctText(r.lastPercent)}</small></div><ul>${r.reasons.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></li>`)
+        .map((r) => `<li><div><b>${esc(r.bpName)}</b> <small class="muted">${esc(r.district)}, ${esc(r.division)}, ${esc(r.testTitle)}, ${r.attempts} attempt${r.attempts === 1 ? '' : 's'}, last ${pctText(r.lastPercent)}</small></div><ul>${r.reasons.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></li>`)
         .join('')}</ul>`
     : '<p class="empty slim">Nobody is at risk right now.</p>';
   const skills = d.divisions.length
     ? `<table class="results skills-table"><thead><tr><th>Division</th>${Object.values(T_SKILLS).map((s) => `<th class="num">${s}</th>`).join('')}<th class="num">Average</th></tr></thead><tbody>${d.divisions
-        .map((r) => `<tr><td class="cell-main"><b>${esc(r.division)}</b><small class="muted"> · ${r.answers} video answer${r.answers === 1 ? '' : 's'}</small></td>${Object.keys(T_SKILLS)
-          .map((k) => `<td class="num ${r.weakest === k ? 'weak' : ''}" ${r.weakest === k ? 'title="Weakest skill"' : ''}>${typeof r[k] === 'number' ? Math.round(r[k]) : '–'}</td>`)
-          .join('')}<td class="num">${pctText(r.averagePercent)}</td></tr>`)
+        .map((r) => `<tr><td class="cell-main"><b>${esc(r.division)}</b><small class="muted">, ${r.answers} video answer${r.answers === 1 ? '' : 's'}</small></td>${Object.keys(T_SKILLS)
+          .map((k) => `<td class="num ${r.weakest === k ? 'weak' : ''}" data-l="${T_SKILLS[k]}" ${r.weakest === k ? 'title="Weakest skill"' : ''}>${typeof r[k] === 'number' ? Math.round(r[k]) : '–'}</td>`)
+          .join('')}<td class="num" data-l="Average">${pctText(r.averagePercent)}</td></tr>`)
         .join('')}</tbody></table><p class="muted small">Average skill scores out of 100 from video answers. The weakest skill per division is marked.</p>`
     : '<p class="empty slim">No video answers marked yet.</p>';
   const activity = d.activity.length
@@ -164,9 +164,9 @@ async function showTests() {
     ? `<table><thead><tr><th>Exam</th><th>Questions</th><th class="num">Pass mark</th><th class="num">Attempts</th><th>State</th><th><span class="sr">Actions</span></th></tr></thead><tbody>${testList
         .map((t) => {
           const parts = Object.entries(t.types).filter(([, n]) => n).map(([k, n]) => `${n} ${T_TYPES[k].toLowerCase()}`).join(', ');
-          return `<tr><td class="cell-main"><a class="row-title" href="#tests/${esc(t.id)}">${esc(t.title)}</a><span class="excerpt">${t.lessonId ? `<b>${t.lessonTitle ? `Lesson test: ${esc(t.lessonTitle)}` : 'Its lesson was deleted'}</b>${t.courseTitle ? ` · ${esc(t.courseTitle)}` : ''}` : esc(t.description || '')}</span></td>
-            <td>${t.questionCount ? `${t.questionCount} · <span class="muted">${parts}</span>` : '<span class="muted">None yet</span>'}</td>
-            <td class="num">${t.passMark}%</td><td class="num">${t.attempts}</td>
+          return `<tr><td class="cell-main"><a class="row-title" href="#tests/${esc(t.id)}">${esc(t.title)}</a><span class="excerpt">${t.lessonId ? `<b>${t.lessonTitle ? `Lesson test: ${esc(t.lessonTitle)}` : 'Its lesson was deleted'}</b>${t.courseTitle ? `, ${esc(t.courseTitle)}` : ''}` : esc(t.description || '')}</span></td>
+            <td data-l="Questions">${t.questionCount ? `${t.questionCount} <span class="muted">(${parts})</span>` : '<span class="muted">None yet</span>'}</td>
+            <td class="num" data-l="Pass mark">${t.passMark}%</td><td class="num" data-l="Attempts">${t.attempts}</td>
             <td><span class="state ${t.active ? 'on' : ''}">${t.active ? 'Open' : 'Closed'}</span></td>
             <td class="cell-actions"><a class="link" href="#tests/${esc(t.id)}">Edit</a></td></tr>`;
         })
@@ -183,8 +183,8 @@ async function loadSubmissions() {
     el.innerHTML = list.length
       ? `<table><thead><tr><th>Brand promoter</th><th>Exam</th><th>Result</th><th>When</th><th><span class="sr">Actions</span></th></tr></thead><tbody>${list
           .map((s) => `<tr><td class="cell-main"><a class="row-title" href="#submissions/${esc(s.id)}">${esc(s.bpName)}</a><span class="excerpt">${esc(s.district)}, ${esc(s.division)}</span></td>
-            <td>${esc(s.testTitle)} <span class="muted">· attempt ${s.attemptNo}</span></td><td>${statusBadge(s)}</td>
-            <td class="num">${fmtDate(s.submittedAt || s.createdAt)}</td><td class="cell-actions"><a class="link" href="#submissions/${esc(s.id)}">Open</a></td></tr>`)
+            <td data-l="Exam">${esc(s.testTitle)} <span class="muted">(attempt ${s.attemptNo})</span></td><td data-l="Result">${statusBadge(s)}</td>
+            <td class="num" data-l="When">${fmtDate(s.submittedAt || s.createdAt)}</td><td class="cell-actions"><a class="link" href="#submissions/${esc(s.id)}">Open</a></td></tr>`)
           .join('')}</tbody></table>`
       : '<p class="empty slim">No attempts found.</p>';
   } catch (e) {
@@ -381,7 +381,7 @@ function renderTestEditor() {
   const t = editingTest;
   const total = t.questions.reduce((n, q) => n + (Number(q.marks) || 0), 0);
   $('test-editor').innerHTML = `
-    <div class="view-head"><div><h1>${t.id ? esc(t.title || 'Exam') : t.lessonId ? 'New lesson test' : 'New exam'}</h1><p class="view-sub">${t.lessonId ? `${tLesson?.title ? `Lesson: ${esc(tLesson.title)}` : 'Its lesson was deleted'}${tLesson?.course ? ` (${esc(tLesson.course)})` : ''} · ` : ''}${t.questions.length} question${t.questions.length === 1 ? '' : 's'}, ${total} marks</p></div>
+    <div class="view-head"><div><h1>${t.id ? esc(t.title || 'Exam') : t.lessonId ? 'New lesson test' : 'New exam'}</h1><p class="view-sub">${t.lessonId ? `${tLesson?.title ? `Lesson: ${esc(tLesson.title)}` : 'Its lesson was deleted'}${tLesson?.course ? ` (${esc(tLesson.course)})` : ''}, ` : ''}${t.questions.length} question${t.questions.length === 1 ? '' : 's'}, ${total} marks</p></div>
       ${t.id ? `<a class="btn" href="#tests" onclick="filterAttempts('${esc(t.id)}')">See attempts</a>` : ''}</div>
     <form id="test-form" novalidate>
       <section class="panel">
@@ -621,7 +621,7 @@ function submissionHtml(s) {
       : `<p class="status-line ${s.status === 'needs_review' ? 'warning' : ''}">${
           s.status === 'grading' ? 'The AI is marking the answers. This page updates by itself.' : s.status === 'needs_review' ? '<b>Needs review.</b> A trainer has to set the marks of the answers below.' : 'The brand promoter has not sent this exam yet.'
         } ${s.status !== 'in_progress' ? `<span class="muted">${s.totalMarks} of ${s.maxMarks} marks so far.</span>` : ''}</p>`;
-  return `<div class="rp-head"><div><h2>${esc(s.bpName)}</h2><p class="rp-by">${esc(s.testTitle)} · attempt ${s.attemptNo} · ${esc(s.district)}, ${esc(s.division)} · ${s.submittedAt ? `sent ${fmtDate(s.submittedAt)}` : `started ${fmtDate(s.createdAt)}`}</p></div>
+  return `<div class="rp-head"><div><h2>${esc(s.bpName)}</h2><p class="rp-by">${esc(s.testTitle)}, attempt ${s.attemptNo}, ${esc(s.district)}, ${esc(s.division)}, ${s.submittedAt ? `sent ${fmtDate(s.submittedAt)}` : `started ${fmtDate(s.createdAt)}`}</p></div>
       <div class="rp-actions">${s.status === 'done' ? '<button class="btn" onclick="window.print()">Print or save as PDF</button>' : ''}<button class="btn btn-danger" onclick="deleteSubmission('${esc(s.id)}')">Delete attempt</button></div></div>
     ${result}
     <ol class="ans-list">${s.answers.map((x, i) => answerHtml(x.question, x.answer, i)).join('')}</ol>`;
@@ -645,7 +645,7 @@ function answerHtml(q, a, i) {
       ${a.transcript ? `<details data-key="tr-${esc(a.id)}"><summary>Transcript</summary><p class="exam-transcript">${esc(a.transcript)}</p></details>` : ''}`;
   } else body = '<p class="muted">No video was sent.</p>';
   return `<li class="ans">
-    <div class="ans-head"><div><p class="tx-type">${i + 1}. ${T_TYPES[q.type]}${q.videoCheck ? `: ${T_CHECKS[q.videoCheck].label.toLowerCase()}` : ''}${q.review === 'manual' ? ' · Manual review' : ''} · <span class="ans-status ${esc(a.status)}">${esc(status)}</span></p><h3>${esc(q.prompt)}</h3></div>
+    <div class="ans-head"><div><p class="tx-type">${i + 1}. ${T_TYPES[q.type]}${q.videoCheck ? `: ${T_CHECKS[q.videoCheck].label.toLowerCase()}` : ''}${q.review === 'manual' ? ', Manual review' : ''}, <span class="ans-status ${esc(a.status)}">${esc(status)}</span></p><h3>${esc(q.prompt)}</h3></div>
       <p class="ans-mark"><b>${mark}</b>/${q.marks}${a.override ? '<small>changed by a trainer</small>' : ''}</p></div>
     ${a.error ? `<div class="error">${esc(a.error)}</div>` : ''}
     ${body}
@@ -679,17 +679,17 @@ function evaluationHtml(q, e, aiMarks) {
         ${m.talkRatio !== undefined && m.talkRatio !== null ? `<div><dt>Talking time</dt><dd>${Math.round(m.talkRatio * 100)}%</dd></div>` : ''}
       </dl>`
     : '';
-  const kw = m?.keywordHits?.length ? `<p class="small"><b>Brand words:</b> ${m.keywordHits.map((k) => `<span class="${k.said ? 'kw-all' : 'kw-some'}">${k.said ? '✓' : '✗'} ${esc(k.keyword)}</span>`).join(' · ')}</p>` : '';
+  const kw = m?.keywordHits?.length ? `<p class="small"><b>Brand words:</b> ${m.keywordHits.map((k) => `<span class="${k.said ? 'kw-all' : 'kw-some'}">${k.said ? '✓' : '✗'} ${esc(k.keyword)}</span>`).join(', ')}</p>` : '';
   const banned = m?.bannedFound?.length ? `<p class="small kw-some"><b>Banned words said:</b> ${esc(m.bannedFound.join(', '))}</p>` : '';
   const points = e.keyPoints?.length
     ? `<ul class="kw-list kw-list-col">${e.keyPoints.map((p) => `<li class="${p.covered ? 'yes' : 'no'}"><span class="kw-mark" aria-hidden="true">${p.covered ? '✓' : '✗'}</span><span><b>${esc(p.point)}</b>${p.note ? ` <small>${esc(p.note)}</small>` : ''}</span></li>`).join('')}</ul>`
     : '';
   const wrong = e.wrongClaims?.length ? `<div class="warning"><b>Wrong or risky claims:</b><ul>${e.wrongClaims.map((w) => `<li>${esc(w)}</li>`).join('')}</ul></div>` : '';
   const present = e.presentation
-    ? `<p class="small">${Object.entries(T_PRESENT).map(([k, l]) => `${l} <span class="rating ${esc(e.presentation[k])}">${T_RATING[e.presentation[k]] || ''}</span>`).join(' ')} · Product shown: <b>${e.presentation.productVisible ? 'yes' : 'no'}</b></p>`
+    ? `<p class="small">${Object.entries(T_PRESENT).map(([k, l]) => `${l} <span class="rating ${esc(e.presentation[k])}">${T_RATING[e.presentation[k]] || ''}</span>`).join(' ')}, Product shown: <b>${e.presentation.productVisible ? 'yes' : 'no'}</b></p>`
     : '';
   return `<div class="ans-eval">
-    <p class="ans-ai">AI: <b>${e.percent}%</b>${aiMarks !== undefined && aiMarks !== null ? ` = ${aiMarks}/${q.marks} marks` : ''} <small class="muted">${esc(e.model)} · rubric ${esc(e.rubricVersion)} · ${fmtDate(e.generatedAt)}</small></p>
+    <p class="ans-ai">AI: <b>${e.percent}%</b>${aiMarks !== undefined && aiMarks !== null ? ` = ${aiMarks}/${q.marks} marks` : ''} <small class="muted">${esc(e.model)}, rubric ${esc(e.rubricVersion)}, ${fmtDate(e.generatedAt)}</small></p>
     ${skills}${metrics}${kw}${banned}${present}${points}${wrong}
     <div class="ans-feedback"><div><h4>For the trainer</h4><p>${esc(e.adminFeedback)}</p></div><div><h4>Shown to the brand promoter</h4><p>${esc(e.studentFeedback)}</p></div></div>
     ${e.notes?.codeScores ? `<p class="muted small">${esc(e.notes.codeScores)}</p>` : ''}
@@ -707,7 +707,7 @@ function overrideHtml(q, a) {
     }
   })();
   return `<details class="ov" data-key="ov-${esc(a.id)}" ${a.status === 'needs_review' && !o ? 'open' : ''}>
-    <summary>${manual ? (o ? `Marked ${o.marks} by ${esc(o.by)} on ${fmtDate(o.at)}` : 'Set the marks') : o ? `Marks changed to ${o.marks} by ${esc(o.by)} on ${fmtDate(o.at)}` : 'Change the marks'}${q.type !== 'mcq' && a.status !== 'pending' && !manual ? ' · Re-run' : ''}</summary>
+    <summary>${manual ? (o ? `Marked ${o.marks} by ${esc(o.by)} on ${fmtDate(o.at)}` : 'Set the marks') : o ? `Marks changed to ${o.marks} by ${esc(o.by)} on ${fmtDate(o.at)}` : 'Change the marks'}${q.type !== 'mcq' && a.status !== 'pending' && !manual ? ', Re-run' : ''}</summary>
     ${o?.reason ? `<p class="small">${q.review === 'manual' ? 'Comment' : 'Reason'}: ${esc(o.reason)}</p>` : ''}
     <form class="ov-form" onsubmit="saveOverride(event, '${esc(a.id)}')">
       <div class="field tx-marks"><label>Marks (0–${q.marks})</label><input name="marks" type="number" min="0" max="${q.marks}" step="0.5" value="${o ? o.marks : (a.marks ?? '')}" required /></div>
@@ -784,7 +784,7 @@ async function showReview() {
   el.innerHTML = list.length
     ? `<table><thead><tr><th>Brand promoter</th><th>Exam</th><th>Why</th><th>Since</th><th><span class="sr">Actions</span></th></tr></thead><tbody>${list
         .map((a) => `<tr><td class="cell-main"><a class="row-title" href="#submissions/${esc(a.submissionId)}">${esc(a.bpName)}</a><span class="excerpt">${esc(a.district)}, ${esc(a.division)}</span></td>
-          <td>${esc(a.testTitle)} <span class="muted">· ${T_TYPES[a.type]}</span></td><td class="ans-why">${esc(a.error || 'Set to manual review')}</td><td class="num">${fmtDate(a.updatedAt)}</td>
+          <td data-l="Exam">${esc(a.testTitle)} <span class="muted">(${T_TYPES[a.type].toLowerCase()})</span></td><td class="ans-why" data-l="Why">${esc(a.error || 'Set to manual review')}</td><td class="num" data-l="Since">${fmtDate(a.updatedAt)}</td>
           <td class="cell-actions"><a class="link" href="#submissions/${esc(a.submissionId)}">Review</a></td></tr>`)
         .join('')}</tbody></table>`
     : '<p class="empty"><b>Nothing to review.</b><br />Answers set to manual review, and answers the AI cannot mark, show up here.</p>';
