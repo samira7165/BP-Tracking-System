@@ -1097,3 +1097,12 @@ a.st-warn { color: var(--warn); text-decoration: underline; text-underline-offse
 .tt-result h5 { font-size: .95rem; margin: 12px 0 4px; }
 .tt-result ul:not(.kw-list) { margin: 0 0 0 20px; }
 .tt-result p { margin: 0 0 6px; }
+
+/* An event's script, written on the event page */
+.ev-script { padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px; }
+.ev-script .field-label { margin: 0; font-size: .9rem; font-weight: 500; color: var(--ink-2); }
+.ev-script-name { margin: 0; }
+.ev-script-text { margin: 0; font-size: .92rem; color: var(--ink-2); white-space: pre-line; overflow-wrap: anywhere; }
+.ev-script-btns { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.ev-test-more { display: grid; gap: 16px; }
+.ev-test-more[hidden] { display: none; }

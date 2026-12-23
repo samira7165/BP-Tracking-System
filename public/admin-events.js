@@ -100,9 +100,10 @@ function renderEvent() {
       <section class="panel">
         <div class="panel-head"><h2>Event test</h2></div>
         <p class="panel-text">At the event, each brand promoter checks in at the place, records a readiness test (up to 3 tries) and then records their live presentation. The AI marks both.</p>
-        <div class="field"><label for="ev-testScriptId">Readiness test script</label><select id="ev-testScriptId"><option value="">No event test</option>${scriptOptions(e.testScriptId)}</select></div>
-        <div class="ce-row ev-test-more" ${e.testScriptId ? '' : 'hidden'}>
-          <div class="field"><label for="ev-liveScriptId">Live presentation script</label><select id="ev-liveScriptId"><option value="">Same as the test</option>${scriptOptions(e.liveScriptId)}</select></div>
+        <input type="hidden" id="ev-testScriptId" value="${esc(e.testScriptId || '')}" /><input type="hidden" id="ev-liveScriptId" value="${esc(e.liveScriptId || '')}" />
+        ${scriptBox('test', 'Readiness test script', e.testScriptId, 'No event test yet. Write the script brand promoters record for the test. Practice uses it too.')}
+        <div class="ev-test-more" ${e.testScriptId ? '' : 'hidden'}>
+          ${scriptBox('live', 'Live presentation script', e.liveScriptId, 'Same as the readiness test script.')}
           <div class="field"><label for="ev-passMark">Ready from</label><input id="ev-passMark" type="number" inputmode="numeric" min="1" max="100" value="${esc(e.passMark ?? 60)}" /><p class="field-help">Score out of 100</p></div>
         </div>
       </section>
@@ -119,7 +120,6 @@ function renderEvent() {
   $('event-form').oninput = (x) => {
     if (x.target.id === 'ev-search') return findPeople();
     if (x.target.id === 'ev-mapText') $('ev-map-help').innerHTML = mapHelp(x.target.value);
-    if (x.target.id === 'ev-testScriptId') document.querySelector('.ev-test-more').hidden = !x.target.value;
     setEventDirty();
   };
   // Enter in the search box must not save the event
@@ -154,11 +154,40 @@ async function showEventRecordings(id) {
       : '<p class="empty slim">Nobody has recorded for this event yet.</p>';
 }
 
-function scriptOptions(selected) {
-  return eventScripts
-    .map((s) => `<option value="${esc(s.id)}"${s.id === selected ? ' selected' : ''}>${esc(s.title)}${s.recordingMode === 'audio' ? ' (audio)' : ''}${s.active === false ? ' (hidden from brand promoters)' : ''}</option>`)
-    .join('');
+/** One of the event's scripts: what it is, and buttons to write, change or take it away. */
+function scriptBox(kind, label, id, none) {
+  const s = eventScripts.find((x) => x.id === id);
+  const words = s ? s.text.trim().split(/\s+/).filter(Boolean).length : 0;
+  return `<div class="field ev-script" id="ev-script-${kind}"><p class="field-label">${label}</p>${
+    s
+      ? `<p class="ev-script-name"><b>${esc(s.title)}</b> <span class="muted">${s.recordingMode === 'audio' ? 'Audio only' : 'Video'}, ${words} ${words === 1 ? 'word' : 'words'}</span></p>
+         <p class="ev-script-text">${esc(s.text.slice(0, 220))}${s.text.length > 220 ? '…' : ''}</p>
+         <div class="ev-script-btns"><button type="button" class="btn" onclick="eventScript('${kind}')">Edit script</button><button type="button" class="link link-danger" onclick="dropEventScript('${kind}')">${kind === 'live' ? 'Use the test script instead' : 'Remove the event test'}</button></div>`
+      : `<p class="field-help">${none}</p><div class="ev-script-btns"><button type="button" class="btn" onclick="eventScript('${kind}')">${icon('plus')}${kind === 'live' ? 'Write a different script' : 'Write script'}</button></div>`
+  }</div>`;
 }
+
+/** Write a new script for the event, or change its own one. */
+window.eventScript = (kind) => {
+  readEvent();
+  const key = kind === 'live' ? 'liveScriptId' : 'testScriptId';
+  openEditor(eventScripts.find((x) => x.id === editingEvent[key]) || null, (saved) => {
+    eventScripts = [...eventScripts.filter((x) => x.id !== saved.id), saved];
+    const changed = editingEvent[key] !== saved.id;
+    editingEvent[key] = saved.id;
+    renderEvent();
+    if (changed) setEventDirty(); // a new script counts once the event is saved
+  });
+};
+
+/** Takes the script off the event. The script itself is kept, so old recordings still show it. */
+window.dropEventScript = (kind) => {
+  readEvent();
+  if (kind === 'live') editingEvent.liveScriptId = '';
+  else editingEvent.testScriptId = editingEvent.liveScriptId = '';
+  renderEvent();
+  setEventDirty();
+};
 
 function mapHelp(text) {
   const p = parsePlace(text);

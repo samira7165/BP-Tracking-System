@@ -1,4 +1,4 @@
-// Admin dashboard: log in, manage scripts, review recordings.
+// Admin dashboard: log in, review recordings. Scripts are written inside each event.
 // Helpers and showReport() come from report.js.
 const API = '/api/admin/recordings';
 const LANGUAGES = { en: 'English', bn: 'Bangla' };
@@ -129,8 +129,8 @@ function route() {
                     ? 'promoters'
                     : section === 'events'
                       ? id ? 'event' : 'events'
-                      : 'scripts';
-  for (const v of ['scripts', 'recordings', 'recording', 'courses', 'course', 'exam', 'settings', 'stats', 'tests', 'test', 'submission', 'review', 'promoters', 'events', 'event']) $('view-' + v).classList.toggle('hidden', v !== view);
+                      : 'stats';
+  for (const v of ['recordings', 'recording', 'courses', 'course', 'exam', 'settings', 'stats', 'tests', 'test', 'submission', 'review', 'promoters', 'events', 'event']) $('view-' + v).classList.toggle('hidden', v !== view);
   if (view === 'courses') showCourses();
   if (view === 'course') openCourse(id);
   if (view === 'exam') openExam(id, subId);
@@ -170,7 +170,7 @@ function showSetup() {
   if (!settings) return;
   const steps = [
     { done: !!settings.apiKey.source, text: 'Add your Gemini API key', action: '<a class="btn" href="#settings">Open Settings</a>' },
-    { done: scripts.some((s) => s.active), text: 'Add a script for your brand promoters', action: '<button class="btn" onclick="openEditor(null)">New script</button>' },
+    { done: scripts.length > 0, text: 'Make an event and write its script', action: '<a class="btn" href="#events/new">New event</a>' },
   ];
   const hide = steps.every((s) => s.done) || /^#(settings|recordings\/)/.test(location.hash);
   $('setup-card').classList.toggle('hidden', hide);
@@ -179,47 +179,26 @@ function showSetup() {
     .join('');
 }
 
-// ---------- scripts ----------
+// ---------- scripts (written inside each event) ----------
 /** "a, b" or one per line -> ["a", "b"] */
 const splitKeywords = (text) => text.split(/[,\n،]/).map((k) => k.trim()).filter(Boolean);
 const payload = (s) => ({ title: s.title, text: s.text, language: s.language || '', active: s.active, keywords: s.keywords || [], keyPoints: s.keyPoints || [], recordingMode: s.recordingMode === 'audio' ? 'audio' : 'video' });
 
+/** Only for the setup checklist: scripts are made and changed on the event page. */
 async function loadScripts() {
   try {
     scripts = await api('/api/admin/scripts');
-  } catch (err) {
-    $('scripts').innerHTML = `<p class="empty">Could not load scripts: ${esc(err.message)}</p>`;
+  } catch {
     return;
   }
-  $('count-scripts').textContent = scripts.length || '';
   showSetup();
-  $('btn-new').classList.toggle('hidden', !scripts.length);
-  const shown = scripts.filter((s) => s.active).length;
-  $('scripts-summary').textContent = scripts.length ? `${shown} of ${scripts.length} shown on the recording page` : '';
-  $('scripts').innerHTML = scripts.length
-    ? `<table>
-        <thead><tr><th>Script</th><th>Language</th><th>Records</th><th>Recording page</th><th>Updated</th><th><span class="sr">Actions</span></th></tr></thead>
-        <tbody>${scripts
-          .map(
-            (s) => `<tr>
-              <td class="cell-main"><button class="row-title" onclick="editScript('${s.id}')">${esc(s.title)}</button><span class="excerpt">${s.keywords?.length ? `<b class="kw-count">${s.keywords.length} keyword${s.keywords.length === 1 ? '' : 's'}</b> ` : ''}${esc(s.text.slice(0, 140))}</span></td>
-              <td data-l="Language">${esc(LANGUAGES[s.language] || s.language || 'English or Bangla')}</td>
-              <td data-l="Records">${s.recordingMode === 'audio' ? 'Audio only' : 'Video'}</td>
-              <td data-l="Recording page"><span class="state ${s.active ? 'on' : ''}">${s.active ? 'Shown' : 'Hidden'}</span></td>
-              <td data-l="Updated" class="num">${fmtDate(s.updatedAt)}</td>
-              <td class="cell-actions">
-                <button class="link" onclick="editScript('${s.id}')">Edit</button>
-                <button class="link" onclick="toggleScript('${s.id}')">${s.active ? 'Hide' : 'Show'}</button>
-                <button class="link link-danger" onclick="deleteScript('${s.id}')">Delete</button>
-              </td>
-            </tr>`,
-          )
-          .join('')}</tbody></table>`
-    : `<div class="empty"><p><b>No scripts yet</b></p><p>Add one and it appears on the recording page.</p><button class="btn btn-ink" onclick="openEditor(null)">${icon('plus')}New script</button></div>`;
 }
 
-function openEditor(script) {
+/** Opens the script sheet. afterSave(script) gets the saved script. */
+let afterScriptSave = null;
+function openEditor(script, afterSave) {
   editingId = script?.id ?? null;
+  afterScriptSave = afterSave ?? null;
   showError('form-error');
   $('script-form').reset();
   if (script) {
@@ -228,7 +207,6 @@ function openEditor(script) {
     $('keywords').value = (script.keywords || []).join(', ');
     $('key-points').value = (script.keyPoints || []).join('\n');
     $('language').value = script.language || '';
-    $('active').checked = script.active;
     $(script.recordingMode === 'audio' ? 'mode-audio' : 'mode-video').checked = true;
   }
   $('form-title').textContent = script ? 'Edit script' : 'New script';
@@ -236,6 +214,7 @@ function openEditor(script) {
   updateCount();
   $('editor').showModal();
 }
+window.openEditor = openEditor;
 
 /** Word count and speaking time at an easy 130 words a minute. */
 function updateCount() {
@@ -245,48 +224,24 @@ function updateCount() {
   $('text-count').textContent = words ? `${words} ${words === 1 ? 'word' : 'words'}, about ${time}` : '';
 }
 $('text').oninput = updateCount;
-$('btn-new').onclick = () => openEditor(null);
 $('btn-cancel').onclick = () => $('editor').close();
-window.editScript = (id) => openEditor(scripts.find((x) => x.id === id));
 
 $('script-form').onsubmit = async (e) => {
   e.preventDefault();
   showError('form-error');
   $('btn-save').disabled = true;
-  const body = payload({ title: $('title').value, text: $('text').value, language: $('language').value, active: $('active').checked, keywords: splitKeywords($('keywords').value), keyPoints: $('key-points').value.split('\n').map((k) => k.trim()).filter(Boolean), recordingMode: $('mode-audio').checked ? 'audio' : 'video' });
+  // Event scripts must stay on, or brand promoters cannot record them
+  const body = payload({ title: $('title').value, text: $('text').value, language: $('language').value, active: true, keywords: splitKeywords($('keywords').value), keyPoints: $('key-points').value.split('\n').map((k) => k.trim()).filter(Boolean), recordingMode: $('mode-audio').checked ? 'audio' : 'video' });
   try {
-    if (editingId) await api(`/api/admin/scripts/${editingId}`, { method: 'PUT', body });
-    else await api('/api/admin/scripts', { method: 'POST', body });
-    toast(editingId ? 'Changes saved' : 'Script added');
+    const saved = editingId ? await api(`/api/admin/scripts/${editingId}`, { method: 'PUT', body }) : await api('/api/admin/scripts', { method: 'POST', body });
+    toast(editingId ? 'Script saved' : 'Script added');
     $('editor').close();
-    await loadScripts();
+    if (afterScriptSave) afterScriptSave(saved);
+    loadScripts();
   } catch (err) {
     showError('form-error', err.message);
   } finally {
     $('btn-save').disabled = false;
-  }
-};
-
-window.toggleScript = async (id) => {
-  const s = scripts.find((x) => x.id === id);
-  try {
-    await api(`/api/admin/scripts/${id}`, { method: 'PUT', body: payload({ ...s, active: !s.active }) });
-    toast(s.active ? 'Hidden from the recording page' : 'Shown on the recording page');
-    await loadScripts();
-  } catch (err) {
-    toast(err.message, true);
-  }
-};
-
-window.deleteScript = async (id) => {
-  const s = scripts.find((x) => x.id === id);
-  if (!(await confirmAction(`Delete “${s.title}”?`, 'Recordings already made with it are kept.'))) return;
-  try {
-    await api(`/api/admin/scripts/${id}`, { method: 'DELETE' });
-    toast('Script deleted');
-    await loadScripts();
-  } catch (err) {
-    toast(err.message, true);
   }
 };
 

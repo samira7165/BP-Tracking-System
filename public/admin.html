@@ -13,7 +13,7 @@
   <main id="login" class="login hidden">
     <form id="login-form">
       <h1 class="wordmark">Promo<mark>tify</mark></h1>
-      <p class="login-sub">Log in to manage scripts and review brand promoters.</p>
+      <p class="login-sub">Log in to manage events, courses and brand promoters.</p>
       <div class="field">
         <label for="password">Admin password</label>
         <input id="password" type="password" autocomplete="current-password" />
@@ -28,7 +28,6 @@
       <p class="wordmark">Promo<mark>tify</mark></p>
       <nav aria-label="Admin">
         <a href="#dashboard" data-view="stats">Dashboard</a>
-        <a href="#scripts" data-view="scripts">Scripts <span id="count-scripts" class="count"></span></a>
         <a href="#recordings" data-view="recordings">Recordings <span id="count-recordings" class="count"></span></a>
         <a href="#courses" data-view="courses">Courses <span id="count-courses" class="count"></span></a>
         <a href="#tests" data-view="tests">Exams <span id="count-tests" class="count"></span></a>
@@ -50,14 +49,6 @@
       <section id="setup-card" class="setup-card hidden" aria-labelledby="setup-title">
         <h2 id="setup-title">Finish setting up</h2>
         <ol id="setup-steps"></ol>
-      </section>
-
-      <section id="view-scripts" class="view hidden">
-        <div class="view-head">
-          <div><h1>Scripts</h1><p id="scripts-summary" class="view-sub"></p></div>
-          <button id="btn-new" class="btn btn-ink"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>New script</button>
-        </div>
-        <div id="scripts"><p class="empty">Loading…</p></div>
       </section>
 
       <section id="view-recordings" class="view hidden">
@@ -273,7 +264,6 @@
           <label class="check"><input type="radio" name="recording-mode" id="mode-audio" value="audio" /> Audio only: microphone, no camera</label>
           <p class="field-help">Audio only skips the attire and body language check. The script and keyword checks are the same.</p>
         </fieldset>
-        <label class="check"><input type="checkbox" id="active" checked /> Show on the recording page</label>
         <div id="form-error" class="error hidden" role="alert"></div>
       </div>
       <div class="sheet-foot">
