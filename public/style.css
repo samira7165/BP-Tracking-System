@@ -546,6 +546,17 @@ input[type=file]::file-selector-button { font: inherit; font-weight: 500; min-he
 .tx-rec-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .tx-rec-head h2 { font-size: 1.3rem; font-weight: 600; }
 .tx-rec-prompt { margin-top: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.tx-checks { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; padding: 0; }
+.tx-checks li { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border-radius: 999px; background: var(--hl-soft); color: var(--ink-2); font-size: .9rem; font-weight: 500; }
+.tx-checks i { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--field); }
+.tx-checks [data-status=pass] { background: var(--ok-soft); color: var(--ok); }
+.tx-checks [data-status=pass] i { background: var(--ok); border-color: var(--ok); }
+.tx-checks [data-status=warn] { background: var(--bad-soft); color: var(--bad-text); }
+.tx-checks [data-status=warn] i { background: var(--bad); border-color: var(--bad); }
+.tx-check-note { margin-top: 6px; color: var(--bad-text); font-weight: 600; font-size: .92rem; }
+.tx-check-note:empty { display: none; }
+.tx-cam { margin-top: 8px; padding: 8px 12px; border-radius: 8px; background: var(--bad-soft); color: var(--bad-text); font-size: .92rem; }
+.tx-cam.tx-cam-info { background: var(--hl-soft); color: var(--warn-text); }
 .tx-rec-tip { margin-top: 8px; font-size: .92rem; color: var(--ink-2); }
 #rec-stage:not([data-state=off]) .exam-off { display: none; }
 #rec-stage[data-state=recording] .exam-rec { display: flex; }

@@ -12,6 +12,13 @@ import { ExamService } from './exam.service';
 
 /** Room is left for the rest of the query under MySQL's 1 MB default. Bangla text takes 3 bytes a letter. */
 const MAX_COURSE_BYTES = 900 * 1024;
+/** AI practice exams per BP in a course: the course's own number, else PRACTICE_PER_COURSE, else 3. */
+export function practiceLimitOf(own: number | undefined): number {
+  if (own !== undefined && own !== null) return own;
+  const n = Number(process.env.PRACTICE_PER_COURSE);
+  return Number.isInteger(n) && n >= 0 ? n : 3;
+}
+
 const LIMITS = { lessons: 50, questions: 50, options: 6, title: 200, description: 2000, body: 30000, question: 500, option: 300, name: 100 };
 
 /** What the admin sends when saving a course. Checked by hand, because it is nested. */
@@ -21,6 +28,7 @@ export interface CourseInput {
   active?: unknown;
   audience?: unknown;
   passMark?: unknown;
+  practiceLimit?: unknown;
   lessons?: unknown;
   quiz?: unknown;
   exam?: unknown;
@@ -110,6 +118,8 @@ export class CoursesService {
     }
     const passMark = input.passMark === undefined ? old.passMark : Number(input.passMark);
     if (!Number.isInteger(passMark) || passMark < 1 || passMark > 100) throw new BadRequestException('The pass mark must be a whole number from 1 to 100.');
+    const practiceLimit = input.practiceLimit === undefined ? old.practiceLimit : input.practiceLimit === null || input.practiceLimit === '' ? undefined : Number(input.practiceLimit);
+    if (practiceLimit !== undefined && ((input.practiceLimit !== undefined && !['number', 'string'].includes(typeof input.practiceLimit)) || !Number.isInteger(practiceLimit) || practiceLimit < 0 || practiceLimit > 50)) throw new BadRequestException('Practice exams per brand promoter must be a whole number from 0 to 50.');
 
     const course: Course = {
       ...old,
@@ -118,6 +128,7 @@ export class CoursesService {
       active: input.active === undefined ? old.active : input.active === true,
       audience: input.audience === undefined ? old.audience : parseAudience(input.audience),
       passMark,
+      practiceLimit,
       lessons,
       quiz,
       exam: input.exam === undefined ? old.exam : examConfig(input.exam),
@@ -194,6 +205,7 @@ export class CoursesService {
       title: c.title,
       description: c.description,
       passMark: c.passMark,
+      practiceLimit: practiceLimitOf(c.practiceLimit),
       updatedAt: c.updatedAt,
       lessons: c.lessons.map((l) => ({
         id: l.id,

@@ -73,6 +73,9 @@ async function openCourse(id) {
     const [course, attempts, exams, tests] = await Promise.all([api(`${ADMIN_COURSES}/${id}`), api(`${ADMIN_COURSES}/${id}/attempts`), api(`${ADMIN_COURSES}/${id}/exams`), api('/api/admin/tests'), loadBps().catch(() => []), regionsList()]);
     course._exams = exams;
     course._tests = tests.filter((t) => t.courseId === id && t.lessonId);
+    course._final = tests.find((t) => t.courseId === id && t.courseFinal);
+    // The quiz and spoken exam stay for courses that already use them; new courses use the course exam
+    course._legacy = !!(course.quiz.length || attempts.length || course.exam?.enabled || exams.length);
     editingCourse = course;
     courseDirty = false;
     renderEditor(attempts);
@@ -92,6 +95,7 @@ function readEditor() {
   c.title = $('ce-title').value;
   c.description = $('ce-description').value;
   c.passMark = Number($('ce-pass').value);
+  c.practiceLimit = $('ce-practice').value === '' ? null : Number($('ce-practice').value);
   c.active = $('ce-active').checked;
   readExam(c);
   document.querySelectorAll('[data-lesson]').forEach((el) => {
@@ -137,6 +141,7 @@ function renderEditor(attempts) {
       <div class="field"><label for="ce-description">Short description</label><textarea id="ce-description" rows="2" maxlength="2000">${esc(c.description)}</textarea></div>
       <div class="ce-row">
         <div class="field"><label for="ce-pass">Pass mark (%)</label><input id="ce-pass" type="number" min="1" max="100" value="${c.passMark}" /></div>
+        <div class="field"><label for="ce-practice">AI practice exams per brand promoter</label><input id="ce-practice" type="number" inputmode="numeric" min="0" max="50" value="${c.practiceLimit ?? ''}" placeholder="3" aria-describedby="ce-practice-help" /><p class="field-help" id="ce-practice-help">0 = no practice. Empty = the usual number (3).</p></div>
         <label class="check"><input type="checkbox" id="ce-active" ${c.active ? 'checked' : ''} /> Show to brand promoters</label>
       </div>
     </form>
@@ -167,6 +172,9 @@ function renderEditor(attempts) {
         .join('')}</ol>
     </section>
 
+    ${finalPanel(c)}
+
+    ${c._legacy ? `
     <section class="panel">
       <div class="panel-head"><h2>Quiz</h2><button type="button" class="btn" onclick="addQuestion()">${icon('plus')}Add question</button></div>
       <p class="panel-text">Brand promoters take the quiz after the lessons. Tick the right answer for each question. The right answers are never sent to their browser before they submit.</p>
@@ -208,7 +216,7 @@ function renderEditor(attempts) {
       }
     </section>
 
-    ${examPanel(c, c._exams)}
+    ${examPanel(c, c._exams)}` : ''}
 
     <section class="panel danger-zone">
       <div class="panel-head"><h2>Delete course</h2><button type="button" class="btn btn-danger" onclick="deleteCourse('${c.id}')">Delete course</button></div>
@@ -221,6 +229,22 @@ function renderEditor(attempts) {
     </div>`;
   $('course-editor').oninput = () => setDirty();
   renderAudience();
+}
+
+// ---------- the course exam ----------
+/** One exam at the end of the course, made in the exam editor: MCQ, written and video questions. */
+function finalPanel(c) {
+  const t = c._final;
+  const parts = t ? Object.entries(t.types).filter(([, n]) => n).map(([k, n]) => `${n} ${{ mcq: 'multiple choice', written: 'written (CQ)', video: 'video' }[k]}`).join(', ') : '';
+  return `<section class="panel" id="ce-final">
+      <div class="panel-head"><h2>Course exam</h2>${t ? `<a class="btn" href="#tests/${esc(t.id)}">Edit course exam</a>` : `<a class="btn btn-ink" href="#tests/new/${esc(c.id)}/final">${icon('plus')}Make the course exam</a>`}</div>
+      <p class="panel-text">Brand promoters take it at the end of the course. Add multiple choice, written (CQ) and video questions. For a video question, choose what is checked (posture, voice or script) and its marks. Choose whether the AI or a trainer marks the written and video answers.</p>
+      ${
+        t
+          ? `<p class="final-sum"><b>${esc(t.title)}</b> <span class="state ${t.active ? 'on' : ''}">${t.active ? 'Open' : 'Closed'}</span><br /><span class="muted">${t.questionCount ? `${t.questionCount} question${t.questionCount === 1 ? '' : 's'} (${parts}), ${t.totalMarks} marks, pass mark ${t.passMark}%` : 'No questions yet'}${t.maxAttempts ? `, ${t.maxAttempts} attempt${t.maxAttempts === 1 ? '' : 's'}` : ''}, ${t.attempts} taken</span></p>`
+          : '<p class="empty slim">No course exam yet.</p>'
+      }
+    </section>`;
 }
 
 // ---------- who can see the course ----------
@@ -374,6 +398,7 @@ window.saveCourse = async () => {
         title: c.title,
         description: c.description,
         passMark: c.passMark,
+        practiceLimit: c.practiceLimit ?? null,
         active: c.active,
         audience: c.audience || { everyone: true },
         lessons: c.lessons.map((l) => ({ id: l.id, title: l.title, body: l.body, youtube: youtubeLink(l) })),
@@ -381,7 +406,7 @@ window.saveCourse = async () => {
         exam: c.exam,
       },
     });
-    editingCourse = { ...saved, _attempts: c._attempts, _exams: c._exams, _tests: c._tests };
+    editingCourse = { ...saved, _attempts: c._attempts, _exams: c._exams, _tests: c._tests, _final: c._final, _legacy: c._legacy };
     courseDirty = false;
     renderEditor();
     toast('Course saved');
@@ -410,7 +435,7 @@ window.uploadLessonVideo = async (lessonId, input) => {
       body = JSON.parse(xhr.responseText);
     } catch {}
     if (xhr.status >= 300) return toast(xhr.status === 413 ? 'This video is too big.' : errorText(body, 'The upload did not work.'), true);
-    editingCourse = { ...body, _attempts: editingCourse._attempts, _exams: editingCourse._exams, _tests: editingCourse._tests };
+    editingCourse = { ...body, _attempts: editingCourse._attempts, _exams: editingCourse._exams, _tests: editingCourse._tests, _final: editingCourse._final, _legacy: editingCourse._legacy };
     courseDirty = false;
     renderEditor();
     toast('Video added');
@@ -423,7 +448,7 @@ window.removeLessonVideo = async (lessonId) => {
   if (!(await confirmAction('Remove this video?', 'The video file is deleted.', 'Remove'))) return;
   if (courseDirty && !(await saveCourse())) return;
   try {
-    editingCourse = { ...(await api(`${ADMIN_COURSES}/${editingCourse.id}/lessons/${lessonId}/video`, { method: 'DELETE' })), _attempts: editingCourse._attempts, _exams: editingCourse._exams, _tests: editingCourse._tests };
+    editingCourse = { ...(await api(`${ADMIN_COURSES}/${editingCourse.id}/lessons/${lessonId}/video`, { method: 'DELETE' })), _attempts: editingCourse._attempts, _exams: editingCourse._exams, _tests: editingCourse._tests, _final: editingCourse._final, _legacy: editingCourse._legacy };
     renderEditor();
     toast('Video removed');
   } catch (err) {

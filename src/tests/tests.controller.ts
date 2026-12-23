@@ -127,13 +127,13 @@ export class TestSubmissionsController {
 
   @Post(':id/answers/:questionId/video')
   @UseInterceptors(answerUpload)
-  video(@Param('id') id: string, @Param('questionId') questionId: string, @UploadedFile() file: Express.Multer.File) {
+  video(@Param('id') id: string, @Param('questionId') questionId: string, @UploadedFile() file: Express.Multer.File, @Body() body: { checks?: unknown }) {
     if (!file) throw new BadRequestException('Record or choose a video first.');
     if (file.size > maxBytes()) {
       void unlink(file.path).catch(() => undefined);
       throw new BadRequestException(`The video is too big. The limit is ${maxBytes() / 1024 / 1024} MB.`);
     }
-    return this.tests.saveVideo(id, questionId, file);
+    return this.tests.saveVideo(id, questionId, file, body?.checks);
   }
 
   /** Practice only: lets the AI try again when it could not mark an answer. */

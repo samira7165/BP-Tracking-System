@@ -48,6 +48,8 @@ export interface Test {
   courseId?: string;
   /** The lesson of courseId this is the test of. Shown there, not in the list of exams. */
   lessonId?: string;
+  /** The final exam of courseId (one per course) */
+  courseFinal?: boolean;
   /** Practice made by the AI for this account; nobody else can open it */
   practiceFor?: string;
   /** The reference script brand promoters may read, typed or taken from a Word or text file */
@@ -104,6 +106,18 @@ export interface Override {
   reason: string;
 }
 
+/** What the page saw while the BP recorded a video answer, in seconds. uploaded: a file was chosen, nothing was watched. */
+export interface CameraChecks {
+  uploaded?: boolean;
+  /** false: the face model could not run on this phone, so face counts are missing */
+  faceChecked?: boolean;
+  seconds: number;
+  noFaceSec: number;
+  twoFacesSec: number;
+  darkSec: number;
+  noisySec: number;
+}
+
 export interface TestAnswer {
   id: string;
   submissionId: string;
@@ -114,6 +128,7 @@ export interface TestAnswer {
   choice?: number;
   text?: string;
   video?: { file: string; mime: string; size: number };
+  camera?: CameraChecks;
   transcript?: string;
   evaluation?: Evaluation;
   marks?: number;

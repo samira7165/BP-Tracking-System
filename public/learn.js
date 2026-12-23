@@ -134,13 +134,15 @@ function showCourse(part) {
   if (!part) {
     const done = courseProgress(course.id).done;
     const next = lessons.find((l) => !done.includes(l.id));
-    part = next ? next.id : course.quiz.length && !courseProgress(course.id).passed ? 'quiz' : course.exam ? 'exam' : course.quiz.length ? 'quiz' : lessons[0]?.id;
+    const final = finalOf(course);
+    part = next ? next.id : course.quiz.length && !courseProgress(course.id).passed ? 'quiz' : final && !final.mine.passed ? 'final' : course.exam ? 'exam' : final ? 'final' : course.quiz.length ? 'quiz' : lessons[0]?.id;
     if (part) return history.replaceState(null, '', `#${course.id}/${part}`), showCourse(part);
   }
   renderNav(part);
-  for (const id of ['lesson', 'quiz', 'exam', 'practice', 'course-empty']) $(id).classList.add('hidden');
-  if (!lessons.length && !course.quiz.length && !course.exam) return $('course-empty').classList.remove('hidden');
-  if (part === 'practice' && lessons.length) return showPractice();
+  for (const id of ['lesson', 'quiz', 'exam', 'practice', 'final', 'course-empty']) $(id).classList.add('hidden');
+  if (!lessons.length && !course.quiz.length && !course.exam && !finalOf(course)) return $('course-empty').classList.remove('hidden');
+  if (part === 'final' && finalOf(course)) return showFinal();
+  if (part === 'practice' && lessons.length && course.practiceLimit !== 0) return showPractice();
   if (part === 'exam' && course.exam) return showExam();
   if (part === 'quiz' && course.quiz.length) return showQuiz();
   const index = Math.max(0, lessons.findIndex((l) => l.id === part));
@@ -161,7 +163,8 @@ function renderNav(active) {
   $('lesson-nav').innerHTML =
     course.lessons.map((l, i) => item(`#${course.id}/${l.id}`, `<span>${i + 1}. ${esc(l.title)}${testNote(l.id)}</span>`, p.done.includes(l.id) ? 'done' : '', l.id === active)).join('') +
     (course.quiz.length ? item(`#${course.id}/quiz`, 'Quiz', p.passed ? 'done' : '', active === 'quiz') : '') +
-    (total ? item(`#${course.id}/practice`, 'Practice', '', active === 'practice') : '') +
+    (total && course.practiceLimit !== 0 ? item(`#${course.id}/practice`, 'Practice', '', active === 'practice') : '') +
+    (finalOf(course) ? item(`#${course.id}/final`, 'Course exam', finalOf(course).mine.passed ? 'done' : '', active === 'final') : '') +
     (course.exam ? item(`#${course.id}/exam`, 'Spoken exam', p.examPassed ? 'done' : '', active === 'exam') : '');
 }
 
@@ -243,6 +246,17 @@ function lessonTest(t) {
     ${state ? `<p class="lesson-test-state ${m.passed ? 'ok' : ''}">${state}</p>` : ''}
     <div class="lesson-test-foot">${open || !waiting ? again : ''}${last}</div>
   </section>`;
+}
+
+// ---------- the course exam ----------
+/** The exam at the end of the course, made by the admin in the exam editor. */
+const finalOf = (c) => (c.tests || []).find((t) => t.courseFinal);
+
+function showFinal() {
+  const t = finalOf(course);
+  $('final').classList.remove('hidden');
+  const kinds = Object.entries(t.types || {}).filter(([, n]) => n).map(([k, n]) => `${n} ${{ mcq: 'multiple choice', written: 'written', video: 'video' }[k]}`).join(', ');
+  $('final-body').innerHTML = `<h2 class="lesson-title">${esc(t.title)}</h2>${t.description ? `<p>${esc(t.description)}</p>` : ''}${kinds ? `<p class="muted">${kinds}, ${t.totalMarks} marks.</p>` : ''}${lessonTest({ ...t, title: 'Your course exam' })}`;
 }
 
 // ---------- quiz ----------

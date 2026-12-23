@@ -98,6 +98,12 @@
       <div class="exam-off"><button id="rec-camera" class="btn btn-light">Turn on camera</button></div>
       <div class="exam-rec"><i></i><span id="rec-time">00:00</span></div>
     </div>
+    <ul class="tx-checks" id="rec-checks" aria-label="Camera checks" hidden>
+      <li data-check="face" data-status="unknown"><i aria-hidden="true"></i><span>Face</span></li>
+      <li data-check="light" data-status="unknown"><i aria-hidden="true"></i><span>Light</span></li>
+      <li data-check="quiet" data-status="unknown"><i aria-hidden="true"></i><span>Quiet</span></li>
+    </ul>
+    <p class="tx-check-note" id="rec-check-note" role="status"></p>
     <p class="tx-rec-tip" id="rec-tip">Look at the camera, speak clearly, and show the product if you have it.</p>
     <div class="exam-controls">
       <button id="rec-start" class="btn btn-ink" disabled>Start recording</button>
@@ -112,6 +118,8 @@
   <script src="/report.js"></script>
   <script src="/art.js"></script>
   <script src="/bp.js"></script>
+  <script src="/record/media.js"></script>
+  <script src="/record/live.js"></script>
   <script src="/exams.js"></script>
 </body>
 </html>

@@ -8,7 +8,7 @@ import { FRAME_COUNT, GradingService, framePath } from './grading.service';
 import { readSource } from '../common/read-source';
 import { canSee } from '../courses/course-audience';
 import { isDistrictOf } from './regions';
-import { QuestionType, ShowResults, Test, TestAnswer, TestQuestion, TestSubmission, VIDEO_CHECKS, VideoCheck } from './test.types';
+import { CameraChecks, QuestionType, ShowResults, Test, TestAnswer, TestQuestion, TestSubmission, VIDEO_CHECKS, VideoCheck } from './test.types';
 import { TestsStore } from './tests.store';
 
 const MAX_QUESTIONS = 50;
@@ -70,6 +70,15 @@ export class TestsService {
     if (lessonId && lessonId !== existing?.lessonId && !(await this.store.courseOutlines()).get(String(body.courseId))?.lessons.some((l) => l.id === lessonId)) {
       throw new BadRequestException('Save the course first: this lesson does not exist yet.');
     }
+    const courseId = typeof body.courseId === 'string' && body.courseId ? body.courseId : undefined;
+    // The final exam of a course: stays one once made; one per course
+    const courseFinal = existing ? !!existing.courseFinal : body.courseFinal === true;
+    if (courseFinal) {
+      if (!courseId || lessonId) throw new BadRequestException('A course exam belongs to a course, not to a lesson.');
+      if (!(await this.store.courseOutlines()).get(courseId)) throw new BadRequestException('The linked course does not exist (any more).');
+      const other = (await this.store.listTests(false)).find((t) => t.courseFinal && t.courseId === courseId && t.id !== existing?.id);
+      if (other) throw new BadRequestException('This course has a course exam already. Open it from the course.');
+    }
     const test: Test = {
       id: existing?.id ?? randomUUID(),
       title: str(body.title, 200, 'Title', true),
@@ -77,8 +86,9 @@ export class TestsService {
       active: body.active === true,
       passMark: int(body.passMark, 0, 100, 'Pass mark', 60),
       maxAttempts: int(body.maxAttempts, 0, 100, 'Attempts allowed', 0),
-      courseId: typeof body.courseId === 'string' && body.courseId ? body.courseId : undefined,
+      courseId,
       lessonId,
+      courseFinal: courseFinal || undefined,
       practiceFor: existing?.practiceFor,
       studyText,
       studyFile: existing?.studyFile, // only changed by the upload
@@ -155,10 +165,10 @@ export class TestsService {
         mine: { attempts: own.length, lastId: last?.id, lastStatus: last?.status, best: scores.length ? Math.max(...scores.map((a) => a.percent ?? 0)) : undefined, passed: scores.some((a) => a.passed) },
       };
     };
-    if (!courseId) return tests.filter((t) => !t.lessonId).map(withMine);
+    if (!courseId) return tests.filter((t) => !t.lessonId && !t.courseFinal).map(withMine);
     const course = courses?.get(courseId);
     if (!course?.active || !canSee(course.audience, bp)) return [];
-    return tests.filter((t) => t.courseId === courseId && course.lessons.some((l) => l.id === t.lessonId)).map(withMine);
+    return tests.filter((t) => t.courseId === courseId && (t.courseFinal || course.lessons.some((l) => l.id === t.lessonId))).map(withMine);
   }
 
   /** One exam before it is started, with the script to read. */
@@ -171,9 +181,9 @@ export class TestsService {
   private async openTest(id: string, bp?: Bp): Promise<Test> {
     const test = await this.store.getTest(id);
     let open = test?.practiceFor ? test.practiceFor === bp?.id : !!test?.active;
-    if (test?.active && test.lessonId) {
+    if (test?.active && (test.lessonId || test.courseFinal)) {
       const course = (await this.store.courseOutlines()).get(test.courseId ?? '');
-      open = !!course?.active && canSee(course.audience, bp) && course.lessons.some((l) => l.id === test.lessonId);
+      open = !!course?.active && canSee(course.audience, bp) && (!!test.courseFinal || course.lessons.some((l) => l.id === test.lessonId));
     }
     if (!test || !open) throw new NotFoundException('This exam is not open (any more).');
     return test;
@@ -248,10 +258,10 @@ export class TestsService {
     return { saved: true };
   }
 
-  async saveVideo(id: string, questionId: string, file: Express.Multer.File) {
+  async saveVideo(id: string, questionId: string, file: Express.Multer.File, checks?: unknown) {
     try {
       const { answer } = await this.openAnswer(id, questionId, 'video');
-      await this.store.updateAnswer(answer.id, { video: { file: file.filename, mime: file.mimetype, size: file.size } });
+      await this.store.updateAnswer(answer.id, { video: { file: file.filename, mime: file.mimetype, size: file.size }, camera: cameraChecks(checks) });
       if (answer.video) await unlink(join(ANSWER_DIR, basename(answer.video.file))).catch(() => undefined);
       return { saved: true, size: file.size };
     } catch (e) {
@@ -312,8 +322,9 @@ export class TestsService {
       status: sub.status,
       createdAt: sub.createdAt,
       submittedAt: sub.submittedAt,
-      courseId: test?.lessonId || test?.practiceFor ? test.courseId : undefined,
+      courseId: test?.lessonId || test?.practiceFor || test?.courseFinal ? test.courseId : undefined,
       lessonId: test?.lessonId,
+      courseFinal: test?.courseFinal || undefined,
       practice: sub.practice || undefined,
     };
     const questions = sub.questions.map((q) => {
@@ -452,6 +463,17 @@ const studyFor = (t: Test) => (t.studyText || t.studyFile ? { text: t.studyText,
 
 const removeStudy = (file: string) => unlink(join(STUDY_DIR, basename(file))).catch(() => undefined);
 
+/** The camera counts sent with a video answer, cleaned up; a file without them was uploaded, not recorded here. */
+function cameraChecks(raw: unknown): CameraChecks {
+  let c: Record<string, unknown> = {};
+  try {
+    c = typeof raw === 'string' && raw.length < 2000 ? JSON.parse(raw) : {};
+  } catch {}
+  if (!c || typeof c !== 'object' || c.uploaded === true || !Number.isFinite(Number(c.seconds))) return { uploaded: true, seconds: 0, noFaceSec: 0, twoFacesSec: 0, darkSec: 0, noisySec: 0 };
+  const sec = (v: unknown) => Math.max(0, Math.min(36000, Math.round(Number(v) || 0)));
+  return { faceChecked: c.faceChecked !== false, seconds: sec(c.seconds), noFaceSec: sec(c.noFaceSec), twoFacesSec: sec(c.twoFacesSec), darkSec: sec(c.darkSec), noisySec: sec(c.noisySec) };
+}
+
 function summary(t: Test) {
   const types = { mcq: 0, written: 0, video: 0 };
   for (const q of t.questions) types[q.type]++;
@@ -465,6 +487,7 @@ function summary(t: Test) {
     showResults: t.showResults,
     courseId: t.courseId,
     lessonId: t.lessonId,
+    courseFinal: t.courseFinal || undefined,
     hasScript: !!(t.studyText || t.studyFile),
     questionCount: t.questions.length,
     totalMarks: t.questions.reduce((n, q) => n + q.marks, 0),

@@ -35,6 +35,8 @@ export interface Course {
   audience?: CourseAudience;
   /** Percent needed to pass the quiz */
   passMark: number;
+  /** AI practice exams each BP gets; 0 = no practice; empty = the default (PRACTICE_PER_COURSE) */
+  practiceLimit?: number;
   lessons: Lesson[];
   quiz: Question[];
   /** Spoken exam checked by AI */

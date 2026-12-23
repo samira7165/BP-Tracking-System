@@ -32,6 +32,7 @@ export class TestsStore {
       max_attempts: t.maxAttempts,
       course_id: t.courseId ?? null,
       lesson_id: t.lessonId ?? null,
+      course_final: t.courseFinal ? 1 : 0,
       practice_for: t.practiceFor ?? null,
       study_text: t.studyText || null,
       study_file: t.studyFile?.file ?? null,
@@ -51,9 +52,9 @@ export class TestsStore {
   }
 
   /** A shown course with everything there is to read in it, for the AI to make practice questions with. */
-  async courseMaterial(id: string): Promise<{ id: string; title: string; lessonCount: number; text: string; audience?: CourseAudience } | undefined> {
+  async courseMaterial(id: string): Promise<{ id: string; title: string; lessonCount: number; text: string; audience?: CourseAudience; practiceLimit?: number } | undefined> {
     const [[course], scripts] = await Promise.all([
-      this.db.query('SELECT id, title, description, audience, lessons FROM courses WHERE id = ? AND active = 1', [id]),
+      this.db.query('SELECT id, title, description, audience, practice_limit, lessons FROM courses WHERE id = ? AND active = 1', [id]),
       this.db.query('SELECT lesson_id, study_text FROM tests WHERE course_id = ? AND active = 1 AND practice_for IS NULL AND study_text IS NOT NULL', [id]),
     ]);
     if (!course) return undefined;
@@ -62,7 +63,7 @@ export class TestsStore {
       `# ${course.title}\n${course.description ?? ''}`,
       ...lessons.map((l) => [`## ${l.title}`, l.body ?? '', ...scripts.filter((s) => s.lesson_id === l.id).map((s) => s.study_text as string)].join('\n')),
     ].map((t) => t.trim()).join('\n\n');
-    return { id: course.id as string, title: course.title as string, lessonCount: lessons.length, text, audience: audienceFromRow(course.audience) };
+    return { id: course.id as string, title: course.title as string, lessonCount: lessons.length, text, audience: audienceFromRow(course.audience), practiceLimit: course.practice_limit ?? undefined };
   }
 
   /** One BP's practice exams in a course, newest first, with how they went. */
@@ -250,6 +251,7 @@ export class TestsStore {
       row.video_mime = patch.video?.mime ?? null;
       row.video_size = patch.video?.size ?? null;
     }
+    if ('camera' in patch) row.camera_checks = patch.camera ? JSON.stringify(patch.camera) : null;
     if ('transcript' in patch) row.transcript = patch.transcript ?? null;
     if ('evaluation' in patch) {
       const e = patch.evaluation;
@@ -379,6 +381,7 @@ const toTest = (r: Row): Test => ({
   maxAttempts: r.max_attempts,
   courseId: r.course_id ?? undefined,
   lessonId: r.lesson_id ?? undefined,
+  courseFinal: r.course_final ? true : undefined,
   practiceFor: r.practice_for ?? undefined,
   studyText: r.study_text ?? undefined,
   studyFile: r.study_file ? { file: basename(r.study_file), name: r.study_file_name ?? 'Script.pdf' } : undefined,
@@ -420,6 +423,7 @@ const toAnswer = (r: Row): TestAnswer => ({
   text: r.answer_text ?? undefined,
   // Only a file name: a path typed into the database must not reach outside the folder
   video: r.video_file ? { file: basename(r.video_file), mime: r.video_mime, size: Number(r.video_size) } : undefined,
+  camera: r.camera_checks ? JSON.parse(r.camera_checks) : undefined,
   transcript: r.transcript ?? undefined,
   evaluation: r.evaluation ? JSON.parse(r.evaluation) : undefined,
   marks: num(r.marks),

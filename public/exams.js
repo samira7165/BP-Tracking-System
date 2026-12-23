@@ -122,8 +122,8 @@ function setBack(which, x) {
     $(`${which}-back-text`).textContent = 'Back to the course';
     return;
   }
-  $(`${which}-back`).href = x.lessonId ? `/learn#${x.courseId}/${x.lessonId}` : '#';
-  $(`${which}-back-text`).textContent = x.lessonId ? 'Back to the lesson' : 'All exams';
+  $(`${which}-back`).href = x.courseFinal && x.courseId ? `/learn#${x.courseId}/final` : x.lessonId ? `/learn#${x.courseId}/${x.lessonId}` : '#';
+  $(`${which}-back-text`).textContent = x.courseFinal && x.courseId ? 'Back to the course' : x.lessonId ? 'Back to the lesson' : 'All exams';
 }
 
 /** Practice is part of a course; the menu then shows Learn. */
@@ -153,7 +153,7 @@ async function openStart(testId) {
   setBack('start', t);
   $('start-script').classList.toggle('hidden', !t.script);
   $('start-script').innerHTML = t.script ? `<h2>Read this first</h2>${studyHtml(t.script)}` : '';
-  $('btn-start').textContent = t.practice ? 'Start practice' : t.lessonId ? 'Start the test' : 'Start the exam';
+  $('btn-start').textContent = t.practice ? 'Start practice' : t.lessonId ? 'Start the test' : 'Start the exam'; // the course exam too
   $('start-title').textContent = t.title;
   $('start-desc').textContent = t.description;
   const facts = [
@@ -403,7 +403,7 @@ function againLink(passed) {
   if (sub.practice) return `<div class="lesson-foot"><a class="btn btn-ink" href="${esc(practiceHref(sub))}">Back to the course</a></div>`;
   const more = !sub.maxAttempts || sub.attemptNo < sub.maxAttempts;
   if (!more) return '<p class="rp-next">You have used all your attempts for this exam.</p>';
-  return `<div class="lesson-foot"><a class="btn" href="${sub.lessonId ? `/learn#${esc(sub.courseId)}/${esc(sub.lessonId)}` : '#'}">${sub.lessonId ? 'Back to the lesson' : 'All exams'}</a><a class="btn ${passed ? '' : 'btn-ink'}" href="#${esc(sub.testId)}">${passed ? 'Take it again' : 'Try again'}</a></div>`;
+  return `<div class="lesson-foot"><a class="btn" href="${sub.courseFinal && sub.courseId ? `/learn#${esc(sub.courseId)}/final` : sub.lessonId ? `/learn#${esc(sub.courseId)}/${esc(sub.lessonId)}` : '#'}">${sub.courseFinal && sub.courseId ? 'Back to the course' : sub.lessonId ? 'Back to the lesson' : 'All exams'}</a><a class="btn ${passed ? '' : 'btn-ink'}" href="#${esc(sub.testId)}">${passed ? 'Take it again' : 'Try again'}</a></div>`;
 }
 
 function feedbackHtml(q, i) {
@@ -432,6 +432,70 @@ let chunks = [];
 let take = null;
 let recQuestion = null;
 let recTimer = null;
+
+// Camera checks while a video answer is recorded: the trainer sees how long no face or two faces were in view
+const NOISY = 0.02; // same background level as the recording page
+let checks = null; // { faces, mic, last, counts, timer }
+
+function startChecks() {
+  stopChecks();
+  if (typeof useFaceChecks !== 'function' || !stream) return;
+  const last = { faces: null, dark: false, noisy: false, faceAvailable: null };
+  const faces = useFaceChecks($('rec-video'), (r) => {
+    last.faces = r.faces;
+    last.dark = r.lighting === 'warn';
+    last.faceAvailable = r.faceAvailable;
+    showChecks();
+  });
+  const mic = typeof useMicLevel === 'function' ? useMicLevel(stream, ({ background }) => (last.noisy = background !== null && background >= NOISY)) : null;
+  checks = { faces, mic, last, counts: null, timer: null };
+  $('rec-checks').hidden = false;
+}
+
+function stopChecks() {
+  if (!checks) return;
+  clearInterval(checks.timer);
+  checks.faces.stop();
+  checks.mic?.stop();
+  checks = null;
+  $('rec-checks').hidden = true;
+  $('rec-check-note').textContent = '';
+}
+
+function showChecks() {
+  if (!checks) return;
+  const { last } = checks;
+  const set = (name, status) => ($('rec-checks').querySelector(`[data-check=${name}]`).dataset.status = status);
+  const faceStatus = last.faceAvailable === false ? 'unknown' : last.faces === null ? 'unknown' : last.faces === 1 ? 'pass' : 'warn';
+  set('face', faceStatus);
+  set('light', last.dark ? 'warn' : 'pass');
+  set('quiet', last.noisy ? 'warn' : 'pass');
+  $('rec-check-note').textContent =
+    last.faces === 0 ? 'We cannot see your face. Look at the camera.' : last.faces >= 2 ? 'Someone else is in view. Only you should be on camera.' : '';
+}
+
+/** Counts, four times a second, what the camera sees while recording. */
+function startCounting() {
+  if (!checks) return;
+  const c = (checks.counts = { ticks: 0, noFace: 0, twoFaces: 0, dark: 0, noisy: 0 });
+  checks.timer = setInterval(() => {
+    const { last } = checks;
+    c.ticks++;
+    if (last.faces === 0) c.noFace++;
+    if (last.faces >= 2) c.twoFaces++;
+    if (last.dark) c.dark++;
+    if (last.noisy) c.noisy++;
+  }, 250);
+}
+
+function stopCounting() {
+  if (!checks?.counts) return null;
+  clearInterval(checks.timer);
+  const c = checks.counts;
+  const sec = (n) => Math.round(n / 4);
+  return { faceChecked: checks.last.faceAvailable === true, seconds: sec(c.ticks), noFaceSec: sec(c.noFace), twoFacesSec: sec(c.twoFaces), darkSec: sec(c.dark), noisySec: sec(c.noisy) };
+}
+let takeChecks = null;
 
 function recState(state) {
   // off | ready | recording | review | sending
@@ -472,6 +536,7 @@ $('rec-close').onclick = () => {
 };
 $('recorder').addEventListener('close', () => {
   clearInterval(recTimer);
+  stopChecks();
   stopCamera();
   $('rec-video').srcObject = null;
 });
@@ -485,6 +550,7 @@ $('rec-camera').onclick = async () => {
     v.srcObject = stream;
     v.muted = true;
     recState('ready');
+    startChecks();
   } catch (e) {
     showError('rec-error', e.name === 'NotAllowedError' ? 'Camera access is blocked. Allow the camera and microphone for this site, then try again.' : 'Could not open the camera: ' + e.message);
   }
@@ -499,6 +565,8 @@ $('rec-start').onclick = () => {
   recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
   recorder.onstop = () => {
     clearInterval(recTimer);
+    takeChecks = stopCounting();
+    stopChecks();
     const type = (recorder.mimeType || 'video/webm').split(';')[0];
     take = new File(chunks, type.includes('mp4') ? 'answer.mp4' : 'answer.webm', { type });
     const v = $('rec-video');
@@ -509,6 +577,7 @@ $('rec-start').onclick = () => {
     recState('review');
   };
   recorder.start(1000);
+  startCounting();
   const started = Date.now();
   $('rec-time').textContent = '00:00';
   recTimer = setInterval(() => ($('rec-time').textContent = fmtTime((Date.now() - started) / 1000)), 500);
@@ -517,6 +586,7 @@ $('rec-start').onclick = () => {
 $('rec-stop').onclick = () => recorder?.state === 'recording' && recorder.stop();
 $('rec-again').onclick = () => {
   take = null;
+  takeChecks = null;
   const v = $('rec-video');
   v.removeAttribute('src');
   v.controls = false;
@@ -524,9 +594,10 @@ $('rec-again').onclick = () => {
     v.srcObject = stream;
     v.muted = true;
     recState('ready');
+    startChecks();
   } else recState('off');
 };
-$('rec-use').onclick = () => take && upload(take);
+$('rec-use').onclick = () => take && upload(take, takeChecks);
 $('rec-file').onchange = (e) => {
   const f = e.target.files[0];
   e.target.value = '';
@@ -534,12 +605,14 @@ $('rec-file').onchange = (e) => {
 };
 
 /** Sends the video with a progress line (fetch cannot show upload progress). */
-function upload(file) {
+function upload(file, camera = null) {
   const q = recQuestion;
   recState('sending');
   showError('rec-error');
   const form = new FormData();
   form.append('video', file);
+  // No counts: the file was chosen, not recorded here. The server marks it as uploaded.
+  form.append('checks', JSON.stringify(camera || { uploaded: true }));
   const xhr = new XMLHttpRequest();
   xhr.open('POST', `${API}/test-submissions/${sub.id}/answers/${encodeURIComponent(q.id)}/video`);
   xhr.upload.onprogress = (e) => e.lengthComputable && ($('rec-error').classList.add('hidden'), setSaved(q.id, `Uploading… ${Math.round((e.loaded / e.total) * 100)}%`));

@@ -13,6 +13,7 @@ export const ADDED_COLUMNS: [string, string, string][] = [
   ['recordings', 'keywords_total', "TINYINT UNSIGNED NULL AFTER keywords_said"],
   ['recordings', 'media', "VARCHAR(10) NOT NULL DEFAULT 'video' COMMENT 'video or audio, copied from the script' AFTER script_keywords"],
   ['courses', 'exam', "LONGTEXT NULL COMMENT 'Spoken exam settings, JSON' AFTER quiz"],
+  ['courses', 'practice_limit', "SMALLINT UNSIGNED NULL COMMENT 'AI practice exams per BP; 0 = none; NULL = PRACTICE_PER_COURSE' AFTER pass_mark"],
   ['courses', 'audience', "TEXT NULL COMMENT 'Who sees it, JSON (divisions, districts, bpIds); NULL = everyone' AFTER active"],
   // Whose it is; empty for everything sent before there were accounts
   ['recordings', 'bp_id', "CHAR(36) NULL COMMENT 'Account of the brand promoter' AFTER bp_name"],
@@ -25,6 +26,8 @@ export const ADDED_COLUMNS: [string, string, string][] = [
   ['tests', 'study_file_name', "VARCHAR(255) NULL COMMENT 'Its original name' AFTER study_file"],
   ['test_submissions', 'bp_id', "CHAR(36) NULL COMMENT 'Account of the brand promoter' AFTER bp_name"],
   // Practice exams the AI made for one brand promoter; left out of exam lists, the dashboard and the Review page
+  ['test_answers', 'camera_checks', "TEXT NULL COMMENT 'What the camera saw while the BP recorded, JSON' AFTER video_size"],
+  ['tests', 'course_final', "TINYINT(1) NOT NULL DEFAULT 0 COMMENT '1 = the final exam of course_id' AFTER lesson_id"],
   ['tests', 'practice_for', "CHAR(36) NULL COMMENT 'Practice: account it was made for' AFTER lesson_id"],
   ['test_submissions', 'practice', "TINYINT(1) NOT NULL DEFAULT 0 COMMENT '1 = attempt at a practice exam' AFTER bp_id"],
   // Empty: recorded without choosing an event. A deleted event leaves its recordings

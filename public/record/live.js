@@ -13,7 +13,7 @@ function loadLandmarker() {
       FaceLandmarker.createFromOptions(files, {
         baseOptions: { modelAssetPath: `${MEDIAPIPE}/face_landmarker.task`, delegate },
         runningMode: 'VIDEO',
-        numFaces: 1,
+        numFaces: 2, // the second one only tells the exam page that someone else is in view
         outputFaceBlendshapes: true,
       });
     try {
@@ -28,7 +28,7 @@ function loadLandmarker() {
 
 /**
  * Face in frame, lighting and eye contact from the preview, a few times a second.
- * onResult({ face, lighting, eye, faceAvailable }) with 'pass' | 'warn' | 'unknown' and eye 'steady' | 'away' | null.
+ * onResult({ face, lighting, eye, faceAvailable, faces }) with 'pass' | 'warn' | 'unknown' and eye 'steady' | 'away' | null.
  */
 function useFaceChecks(video, onResult) {
   let stopped = false;
@@ -62,7 +62,8 @@ function useFaceChecks(video, onResult) {
     lastVideoTime = video.currentTime;
     const r = landmarker.detectForVideo(video, performance.now());
     const pts = r.faceLandmarks?.[0];
-    if (!pts) return { inFrame: false, looking: false };
+    const faces = r.faceLandmarks?.length || 0;
+    if (!pts) return { inFrame: false, looking: false, faces };
     let minX = 1, maxX = 0, minY = 1, maxY = 0;
     for (const p of pts) {
       minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x);
@@ -77,7 +78,7 @@ function useFaceChecks(video, onResult) {
     const turned = Math.abs((pts[1].x - cx) / w) > 0.16;
     const shapes = Object.fromEntries((r.faceBlendshapes?.[0]?.categories || []).map((c) => [c.categoryName, c.score]));
     const side = Math.max(shapes.eyeLookOutLeft || 0, shapes.eyeLookOutRight || 0, shapes.eyeLookInLeft || 0, shapes.eyeLookInRight || 0);
-    return { inFrame, looking: !turned && side < 0.6 && (shapes.eyeLookDownLeft || 0) < 0.75 };
+    return { faces, inFrame, looking: !turned && side < 0.6 && (shapes.eyeLookDownLeft || 0) < 0.75 };
   }
 
   function tick() {
@@ -96,6 +97,7 @@ function useFaceChecks(video, onResult) {
           face: f ? (f.inFrame ? 'pass' : 'warn') : faceAvailable === false ? 'unavailable' : 'unknown',
           eye: faceAvailable && f ? (steady === null ? null : steady ? 'steady' : 'away') : null,
           faceAvailable,
+          faces: f ? f.faces : null,
         });
       }
     } catch {

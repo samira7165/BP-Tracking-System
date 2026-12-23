@@ -183,7 +183,7 @@ async function showTests() {
     ? `<table><thead><tr><th>Exam</th><th>Questions</th><th class="num">Pass mark</th><th class="num">Attempts</th><th>State</th><th><span class="sr">Actions</span></th></tr></thead><tbody>${testList
         .map((t) => {
           const parts = Object.entries(t.types).filter(([, n]) => n).map(([k, n]) => `${n} ${T_TYPES[k].toLowerCase()}`).join(', ');
-          return `<tr><td class="cell-main"><a class="row-title" href="#tests/${esc(t.id)}">${esc(t.title)}</a><span class="excerpt">${t.lessonId ? `<b>${t.lessonTitle ? `Lesson test: ${esc(t.lessonTitle)}` : 'Its lesson was deleted'}</b>${t.courseTitle ? `, ${esc(t.courseTitle)}` : ''}` : esc(t.description || '')}</span></td>
+          return `<tr><td class="cell-main"><a class="row-title" href="#tests/${esc(t.id)}">${esc(t.title)}</a><span class="excerpt">${t.courseFinal ? `<b>Course exam</b>${t.courseTitle ? `, ${esc(t.courseTitle)}` : ''}` : t.lessonId ? `<b>${t.lessonTitle ? `Lesson test: ${esc(t.lessonTitle)}` : 'Its lesson was deleted'}</b>${t.courseTitle ? `, ${esc(t.courseTitle)}` : ''}` : esc(t.description || '')}</span></td>
             <td data-l="Questions">${t.questionCount ? `${t.questionCount} <span class="muted">(${parts})</span>` : '<span class="muted">None yet</span>'}</td>
             <td class="num" data-l="Pass mark">${t.passMark}%</td><td class="num" data-l="Attempts">${t.attempts}</td>
             <td><span class="state ${t.active ? 'on' : ''}">${t.active ? 'Open' : 'Closed'}</span></td>
@@ -216,9 +216,10 @@ async function openTest(id) {
   const el = $('test-editor');
   testDirty = false;
   if (id === 'new') {
-    // #tests/new, or #tests/new/<course>/<lesson> for a lesson's test
-    const [, , courseId, lessonId] = location.hash.slice(1).split('/');
-    editingTest = { title: '', description: '', active: false, passMark: 60, maxAttempts: 3, showResults: 'full', questions: [], courseId, lessonId };
+    // #tests/new, #tests/new/<course>/<lesson> for a lesson's test, #tests/new/<course>/final for the course exam
+    const [, , courseId, part] = location.hash.slice(1).split('/');
+    const courseFinal = !!courseId && part === 'final';
+    editingTest = { title: '', description: '', active: false, passMark: 60, maxAttempts: 3, showResults: 'full', questions: [], courseId, lessonId: courseFinal ? undefined : part, courseFinal };
   } else {
     el.innerHTML = '<p class="empty">Loading…</p>';
     try {
@@ -230,13 +231,15 @@ async function openTest(id) {
   }
   tLesson = null;
   tReviewerDefault = 'ai';
-  if (editingTest.lessonId) {
+  if (editingTest.lessonId || editingTest.courseFinal) {
     const course = editingTest.courseId && (await api(`${T_API}/courses/${encodeURIComponent(editingTest.courseId)}`).catch(() => null));
-    tLesson = { course: course?.title, title: course?.lessons.find((l) => l.id === editingTest.lessonId)?.title };
+    tLesson = { course: course?.title, title: editingTest.courseFinal ? undefined : course?.lessons.find((l) => l.id === editingTest.lessonId)?.title };
     if (!editingTest.id && tLesson.title) editingTest.title = `Test: ${tLesson.title}`.slice(0, 200);
+    if (!editingTest.id && editingTest.courseFinal && tLesson.course) editingTest.title = `Course exam: ${tLesson.course}`.slice(0, 200);
   }
-  $('test-back').href = editingTest.lessonId && tLesson.course ? `#courses/${editingTest.courseId}` : '#tests';
-  $('test-back-text').textContent = editingTest.lessonId && tLesson.course ? 'Back to the course' : 'All exams';
+  const inCourse = (editingTest.lessonId || editingTest.courseFinal) && tLesson?.course;
+  $('test-back').href = inCourse ? `#courses/${editingTest.courseId}` : '#tests';
+  $('test-back-text').textContent = inCourse ? 'Back to the course' : 'All exams';
   renderTestEditor();
 }
 
@@ -400,7 +403,7 @@ function renderTestEditor() {
   const t = editingTest;
   const total = t.questions.reduce((n, q) => n + (Number(q.marks) || 0), 0);
   $('test-editor').innerHTML = `
-    <div class="view-head"><div><h1>${t.id ? esc(t.title || 'Exam') : t.lessonId ? 'New lesson test' : 'New exam'}</h1><p class="view-sub">${t.lessonId ? `${tLesson?.title ? `Lesson: ${esc(tLesson.title)}` : 'Its lesson was deleted'}${tLesson?.course ? ` (${esc(tLesson.course)})` : ''}, ` : ''}${t.questions.length} question${t.questions.length === 1 ? '' : 's'}, ${total} marks</p></div>
+    <div class="view-head"><div><h1>${t.id ? esc(t.title || 'Exam') : t.courseFinal ? 'New course exam' : t.lessonId ? 'New lesson test' : 'New exam'}</h1><p class="view-sub">${t.courseFinal ? `Course exam${tLesson?.course ? ` of ${esc(tLesson.course)}` : ''}, ` : ''}${t.lessonId ? `${tLesson?.title ? `Lesson: ${esc(tLesson.title)}` : 'Its lesson was deleted'}${tLesson?.course ? ` (${esc(tLesson.course)})` : ''}, ` : ''}${t.questions.length} question${t.questions.length === 1 ? '' : 's'}, ${total} marks</p></div>
       ${t.id ? `<a class="btn" href="#tests" onclick="filterAttempts('${esc(t.id)}')">See attempts</a>` : ''}</div>
     <form id="test-form" novalidate>
       <section class="panel">
@@ -646,6 +649,26 @@ function submissionHtml(s) {
     <ol class="ans-list">${s.answers.map((x, i) => answerHtml(x.question, x.answer, i)).join('')}</ol>`;
 }
 
+/** What the camera saw while the BP recorded: a warning when no face or two faces were seen. */
+function cameraHtml(c) {
+  if (!c) return '';
+  if (c.uploaded) return '<p class="tx-cam tx-cam-info">Uploaded as a file, not recorded on the exam page, so the camera was not checked.</p>';
+  const s = (n) => `${n} second${n === 1 ? '' : 's'}`;
+  const warn = [];
+  if (c.faceChecked === false) warn.push('The face check could not run on this phone');
+  else {
+    if (c.noFaceSec >= 2) warn.push(`No face for ${s(c.noFaceSec)}`);
+    if (c.twoFacesSec >= 1) warn.push(`Two or more faces for ${s(c.twoFacesSec)}`);
+  }
+  const info = [];
+  if (c.darkSec >= 2) info.push(`too dark for ${s(c.darkSec)}`);
+  if (c.noisySec >= 2) info.push(`noisy for ${s(c.noisySec)}`);
+  const of = ` of ${s(c.seconds)} recorded.`;
+  if (warn.length) return `<p class="tx-cam" role="note"><b>Camera warning:</b> ${esc(warn.join('. '))}${of}${info.length ? ' Also ' + esc(info.join(', ')) + '.' : ''}</p>`;
+  if (info.length) return `<p class="tx-cam tx-cam-info">Camera: face seen the whole time. ${esc(info.join(', '))[0].toUpperCase() + esc(info.join(', ')).slice(1)}${of}</p>`;
+  return '';
+}
+
 function answerHtml(q, a, i) {
   if (!a) return '';
   const awarded = a.override ? a.override.marks : a.marks;
@@ -661,6 +684,7 @@ function answerHtml(q, a, i) {
   } else if (a.video) {
     body = `<div class="ans-media"><video controls preload="metadata" src="${T_API}/test-answers/${esc(a.id)}/video"></video>
       ${a.evaluation?.frames?.length ? `<div class="frames">${a.evaluation.frames.map((f) => `<figure><img src="${T_API}/test-answers/${esc(a.id)}/frames/${Number(f.n)}" alt="Frame at ${fmtTime(f.atSec)}" loading="lazy" /><figcaption>${fmtTime(f.atSec)}</figcaption></figure>`).join('')}</div>` : ''}</div>
+      ${cameraHtml(a.camera)}
       ${a.transcript ? `<details data-key="tr-${esc(a.id)}"><summary>Transcript</summary><p class="exam-transcript">${esc(a.transcript)}</p></details>` : ''}`;
   } else body = '<p class="muted">No video was sent.</p>';
   return `<li class="ans">
