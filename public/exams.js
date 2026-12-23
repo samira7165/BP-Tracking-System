@@ -14,6 +14,10 @@ const CHECKS = {
   script: { label: 'Checked: script', tip: 'Say everything the script says, in your own natural way. Only what you say is checked.' },
 };
 const TIP = 'Look at the camera, speak clearly, and show the product if you have it.';
+/** The checks of a video question: q.checks when there are several, else the one videoCheck. */
+const checksOf = (q) => (q.checks?.length ? q.checks : CHECKS[q.videoCheck] ? [q.videoCheck] : []);
+const checksLabel = (q) => (checksOf(q).length ? 'Checked: ' + checksOf(q).join(', ').replace(/, ([^,]*)$/, ' and $1') : '');
+const checksTip = (q) => (checksOf(q).length > 1 ? `You are checked on ${checksOf(q).join(', ').replace(/, ([^,]*)$/, ' and $1')}. ${checksOf(q).includes('posture') ? 'Keep your upper body and hands in view. ' : ''}${checksOf(q).includes('voice') ? 'Speak clearly in a quiet place. ' : ''}${checksOf(q).includes('script') ? 'Say everything the script says, in your own natural way.' : ''}`.trim() : CHECKS[checksOf(q)[0]]?.tip ?? TIP);
 const SKILL_LABEL = { accuracy: 'Accuracy', vocabulary: 'Vocabulary', talkingStyle: 'Talking style', presentation: 'Presentation' };
 
 async function call(url, { method = 'GET', body } = {}) {
@@ -258,7 +262,7 @@ function watchCurrent() {
 }
 
 function questionHtml(q, i) {
-  const head = `<div class="tx-q-head"><span class="tx-type">${TYPE_LABEL[q.type]}${CHECKS[q.videoCheck] ? `, ${CHECKS[q.videoCheck].label}` : ''}</span><span class="muted">${q.marks} mark${q.marks === 1 ? '' : 's'}</span></div>
+  const head = `<div class="tx-q-head"><span class="tx-type">${TYPE_LABEL[q.type]}${checksLabel(q) ? `, ${checksLabel(q)}` : ''}</span><span class="muted">${q.marks} mark${q.marks === 1 ? '' : 's'}</span></div>
     <h2 class="tx-prompt"><span class="tx-n">${i + 1}.</span> ${esc(q.prompt)}</h2>`;
   let body = '';
   if (q.type === 'mcq') {
@@ -420,7 +424,7 @@ function feedbackHtml(q, i) {
   return `<li class="${full ? '' : q.awarded > 0 ? 'part' : 'wrong'}">
     <div class="tx-fb-head"><p class="answer-q">${i + 1}. ${esc(q.prompt)}</p><span class="mark">${Math.round(q.awarded * 100) / 100}/${q.marks}</span></div>
     ${q.type === 'mcq' ? `<p class="answer-a">${q.choice === undefined || q.choice === null ? 'Not answered' : `Your answer: ${esc(q.options[q.choice])} ${q.correct ? '✓' : '✗'}`}</p>` : ''}
-    ${q.feedback ? `<p class="tx-fb-text">${esc(q.feedback)}</p>` : ''}${skills}${numbers}${points}
+    ${q.feedback ? `<p class="tx-fb-text">${esc(q.feedback)}</p>` : ''}${q.checkScores ? `<p class="muted tx-nums">${checksOf(q).map((c) => `${c[0].toUpperCase() + c.slice(1)} ${Number(q.checkScores[c]) || 0}/100`).join(', ')}</p>` : ''}${skills}${numbers}${points}
     ${q.ideal && !(q.type === 'mcq' && q.correct) ? (q.type === 'mcq' ? `<p class="answer-a">Right answer: ${esc(q.ideal)}</p>` : `<details class="q-read"><summary>See a good answer</summary><div class="study-text">${esc(q.ideal)}</div></details>`) : ''}
   </li>`;
 }
@@ -510,7 +514,7 @@ function recState(state) {
 window.openRecorder = (qid) => {
   recQuestion = sub.questions.find((q) => q.id === qid);
   $('rec-prompt').textContent = recQuestion.prompt;
-  $('rec-tip').textContent = CHECKS[recQuestion.videoCheck]?.tip ?? TIP;
+  $('rec-tip').textContent = checksTip(recQuestion);
   showError('rec-error');
   take = null;
   const v = $('rec-video');

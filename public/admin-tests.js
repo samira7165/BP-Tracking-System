@@ -9,6 +9,9 @@ const T_CHECKS = {
   script: { label: 'Script', help: 'Only what is said counts, compared with the script.' },
   '': { label: 'Everything together', help: 'Marked out of 100: accuracy 40, vocabulary 20, talking style 20, presentation 20.' },
 };
+/** The checks of a video question: several with their marks, one, or none (everything together). */
+const tChecksOf = (q) => (q.checkMarks ? ['posture', 'voice', 'script'].filter((c) => q.checkMarks[c]) : q.videoCheck ? [q.videoCheck] : []);
+const tChecksLabel = (q) => tChecksOf(q).map((c) => T_CHECKS[c].label.toLowerCase()).join(', ');
 const T_SKILLS = { accuracy: 'Accuracy', vocabulary: 'Vocabulary', talkingStyle: 'Talking style', presentation: 'Presentation' };
 const T_STATUS = { in_progress: 'Not sent yet', grading: 'Being marked', needs_review: 'Needs review', done: 'Marked' };
 const A_STATUS = { pending: 'Not answered', queued: 'Waiting for the AI', processing: 'The AI is marking…', done: 'Marked', needs_review: 'Needs review' };
@@ -271,7 +274,16 @@ function readTestEditor() {
       q.keyPoints = lines('points');
       if (q.type === 'written') q.modelAnswer = v('model');
       else {
-        q.videoCheck = v('check') || undefined;
+        const ticked = ['posture', 'voice', 'script'].filter((c) => $(`tq-${i}-chk-${c}`)?.checked);
+        const old = q;
+        const markOf = (c) => ($(`tq-${i}-cm-${c}`) ? Number(v('cm-' + c)) : old.checkMarks?.[c] ?? (old.videoCheck === c ? old.marks : 5));
+        delete q.checkMarks;
+        q.videoCheck = ticked.length === 1 ? ticked[0] : undefined;
+        if (ticked.length === 1) q.marks = markOf(ticked[0]);
+        if (ticked.length > 1) {
+          q.checkMarks = Object.fromEntries(ticked.map((c) => [c, markOf(c)]));
+          q.marks = ticked.reduce((n, c) => n + q.checkMarks[c], 0);
+        }
         q.referenceScript = v('script');
         q.showScript = !!$(`tq-${i}-show`)?.checked;
         // Posture and voice questions have no word lists; what was typed before is kept
@@ -339,6 +351,12 @@ window.tReadScript = async (input, i) => {
 
 /** Another kind of video question or reviewer: draw the fields that go with it. */
 window.tRedraw = () => changeTest(() => undefined);
+/** Keeps the question's marks box equal to the marks of its checks. */
+window.tSumChecks = (i) => {
+  const sum = ['posture', 'voice', 'script'].reduce((n, c) => n + (Number($(`tq-${i}-cm-${c}`)?.value) || 0), 0);
+  if (sum) $(`tq-${i}-marks`).value = sum;
+  setTestDirty();
+};
 window.tMoveQuestion = (i, d) => changeTest((qs) => qs.splice(i + d, 0, qs.splice(i, 1)[0]));
 window.tRemoveQuestion = (i) => changeTest((qs) => qs.splice(i, 1));
 window.tAddOption = (i) => changeTest((qs) => qs[i].options.push(''));
@@ -370,17 +388,24 @@ function questionEditor(q, i, count) {
       ta('model', 'Model answer (never shown to brand promoters)', q.modelAnswer, 4, manual ? 'The trainer sees this next to the answer.' : 'The AI compares the answer with this.') +
       ta('points', 'Key points the answer must cover', (q.keyPoints || []).join('\n'), 3, 'One per line.');
   } else {
-    const check = q.videoCheck || '';
-    const head = `<div class="tx-row">${choice('check', 'What is checked', Object.entries(T_CHECKS).map(([v, c]) => [v, c.label]), check)}${review}</div><p class="field-help">${T_CHECKS[check].help}</p>${manualHelp}`;
-    const picture = check === 'posture' || check === 'voice';
+    const checks = tChecksOf(q);
+    const markOf = (c) => q.checkMarks?.[c] ?? (checks.length === 1 && checks[0] === c ? q.marks : 5);
+    const head = `<fieldset class="tx-check-pick"><legend>What is checked: tick one, two or all three</legend>
+      ${['posture', 'voice', 'script']
+        .map((c) => `<div class="tx-check-row"><label class="check"><input type="checkbox" id="${id('chk-' + c)}" ${checks.includes(c) ? 'checked' : ''} onchange="tRedraw()" /><span><b>${T_CHECKS[c].label}</b><small class="muted">${T_CHECKS[c].help}</small></span></label>${checks.includes(c) ? `<div class="field tx-check-marks"><label for="${id('cm-' + c)}">Marks</label><input id="${id('cm-' + c)}" type="number" min="1" max="100" value="${markOf(c)}" oninput="tSumChecks(${i})" /></div>` : ''}</div>`)
+        .join('')}
+      <p class="field-help">${checks.length > 1 ? 'Each check is marked on its own. The question is worth the marks of the checks added together.' : checks.length ? '' : `Nothing ticked: everything is checked together. ${T_CHECKS[''].help}`}</p></fieldset>
+      <div class="tx-row">${review}</div>${manualHelp}`;
+    const check = checks.length === 1 ? checks[0] : '';
+    const picture = checks.length > 0 && !checks.includes('script');
     const script = `<div class="field q-script">
       <div class="label-row"><label for="${id('script')}">Script</label><label class="file-btn btn">${icon('plus')}Upload a file<input type="file" accept=".pdf,.docx,.txt,.md" onchange="tReadScript(this, ${i})" /></label></div>
       <textarea id="${id('script')}" rows="6" maxlength="20000" placeholder="Write the script here, or upload a PDF, Word or text file">${esc(q.referenceScript || '')}</textarea>
       <p class="field-help" id="${id('script-status')}" role="status"></p>
       <label class="check"><input type="checkbox" id="${id('show')}" ${q.showScript ? 'checked' : ''} /> Brand promoters can read this script while they answer</label>
-      <p class="field-help">${picture ? `Optional. This question is marked on ${check} only, so the script does not change the marks.` : `${manual ? 'The reviewer' : 'The AI'} compares what is said with this script.${check === 'script' ? ' Leave it empty to use the reference script above.' : ''}`}</p></div>`;
+      <p class="field-help">${picture ? `Optional. This question is marked on ${tChecksLabel(q)} only, so the script does not change the marks.` : `${manual ? 'The reviewer' : 'The AI'} compares what is said with this script.${checks.includes('script') ? ' Leave it empty to use the reference script above.' : ''}`}</p></div>`;
     if (picture) {
-      extra = head + script + ta('points', `What to look for (optional)`, (q.keyPoints || []).join('\n'), 3, 'One per line. The reviewer checks each one.', check === 'posture' ? 'Stands straight\nSmiles at the customer' : 'Sounds confident\nGreets warmly');
+      extra = head + script + ta('points', `What to look for (optional)`, (q.keyPoints || []).join('\n'), 3, 'One per line. The reviewer checks each one.', checks.includes('posture') ? 'Stands straight\nSmiles at the customer' : 'Sounds confident\nGreets warmly');
     } else extra =
       head +
       script +
@@ -394,7 +419,7 @@ function questionEditor(q, i, count) {
       <button type="button" class="link" onclick="tMoveQuestion(${i}, 1)" ${i === count - 1 ? 'disabled' : ''}>Down</button>
       <button type="button" class="link link-danger" onclick="tRemoveQuestion(${i})">Remove</button></span></div>
     <div class="tx-row tx-row-q">${ta('prompt', 'Question', q.prompt, 2, '', q.type === 'video' ? 'For example: A customer asks why they should pick our phone. Answer them in 1 to 2 minutes.' : '')}
-      <div class="field tx-marks"><label for="${id('marks')}">Marks</label><input id="${id('marks')}" type="number" min="1" max="100" value="${q.marks}" /></div></div>
+      <div class="field tx-marks"><label for="${id('marks')}">Marks</label><input id="${id('marks')}" type="number" min="1" max="100" value="${q.marks}" ${q.type === 'video' && tChecksOf(q).length ? 'readonly title="The marks of the checks added together"' : ''} /></div></div>
     ${extra}
   </li>`;
 }
@@ -688,7 +713,7 @@ function answerHtml(q, a, i) {
       ${a.transcript ? `<details data-key="tr-${esc(a.id)}"><summary>Transcript</summary><p class="exam-transcript">${esc(a.transcript)}</p></details>` : ''}`;
   } else body = '<p class="muted">No video was sent.</p>';
   return `<li class="ans">
-    <div class="ans-head"><div><p class="tx-type">${i + 1}. ${T_TYPES[q.type]}${q.videoCheck ? `: ${T_CHECKS[q.videoCheck].label.toLowerCase()}` : ''}${q.review === 'manual' ? ', Manual review' : ''}, <span class="ans-status ${esc(a.status)}">${esc(status)}</span></p><h3>${esc(q.prompt)}</h3></div>
+    <div class="ans-head"><div><p class="tx-type">${i + 1}. ${T_TYPES[q.type]}${tChecksOf(q).length ? `: ${tChecksLabel(q)}` : ''}${q.review === 'manual' ? ', Manual review' : ''}, <span class="ans-status ${esc(a.status)}">${esc(status)}</span></p><h3>${esc(q.prompt)}</h3></div>
       <p class="ans-mark"><b>${mark}</b>/${q.marks}${a.override ? '<small>changed by a trainer</small>' : ''}</p></div>
     ${a.error ? `<div class="error">${esc(a.error)}</div>` : ''}
     ${body}
@@ -701,8 +726,16 @@ function answerHtml(q, a, i) {
 function guideHtml(q) {
   const text = q.modelAnswer || q.referenceScript;
   return text || q.keyPoints?.length
-    ? `<div class="ans-guide">${text ? `<h4>${q.type === 'written' ? 'Model answer' : 'Script to compare with'}</h4><p>${esc(text)}</p>` : ''}${q.keyPoints?.length ? `<h4>${q.videoCheck === 'posture' || q.videoCheck === 'voice' ? 'What to look for' : 'Key points'}</h4><ul>${q.keyPoints.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>` : ''}</div>`
+    ? `<div class="ans-guide">${text ? `<h4>${q.type === 'written' ? 'Model answer' : 'Script to compare with'}</h4><p>${esc(text)}</p>` : ''}${q.keyPoints?.length ? `<h4>${tChecksOf(q).length && !tChecksOf(q).includes('script') ? 'What to look for' : 'Key points'}</h4><ul>${q.keyPoints.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>` : ''}</div>`
     : '';
+}
+
+/** A question with several checks: the score and marks of each. */
+function checkScoresHtml(q, e) {
+  if (!e.checkScores || !q.checkMarks) return '';
+  return `<ul class="tx-check-scores">${tChecksOf(q)
+    .map((c) => `<li><b>${T_CHECKS[c].label}</b> ${e.checkScores[c] ?? '–'}% <span class="muted">= ${Math.round(((e.checkScores[c] ?? 0) * q.checkMarks[c]) / 10) / 10}/${q.checkMarks[c]} marks</span></li>`)
+    .join('')}</ul>`;
 }
 
 function evaluationHtml(q, e, aiMarks) {
@@ -733,7 +766,7 @@ function evaluationHtml(q, e, aiMarks) {
     : '';
   return `<div class="ans-eval">
     <p class="ans-ai">AI: <b>${e.percent}%</b>${aiMarks !== undefined && aiMarks !== null ? ` = ${aiMarks}/${q.marks} marks` : ''} <small class="muted">${esc(e.model)}, rubric ${esc(e.rubricVersion)}, ${fmtDate(e.generatedAt)}</small></p>
-    ${skills}${metrics}${kw}${banned}${present}${points}${wrong}
+    ${checkScoresHtml(q, e)}${skills}${metrics}${kw}${banned}${present}${points}${wrong}
     <div class="ans-feedback"><div><h4>For the trainer</h4><p>${esc(e.adminFeedback)}</p></div><div><h4>Shown to the brand promoter</h4><p>${esc(e.studentFeedback)}</p></div></div>
     ${e.notes?.codeScores ? `<p class="muted small">${esc(e.notes.codeScores)}</p>` : ''}
   </div>`;

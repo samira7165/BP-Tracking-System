@@ -30,6 +30,8 @@ export interface TestQuestion {
   keywords?: string[];
   bannedWords?: string[];
   videoCheck?: VideoCheck;
+  /** video with two or three checks: the marks of each; marks is their sum and videoCheck is left out */
+  checkMarks?: Partial<Record<VideoCheck, number>>;
   /** written and video; the AI when left out */
   review?: Reviewer;
 }
@@ -77,6 +79,8 @@ export interface Evaluation {
   percent: number;
   /** video only: 0-100 per skill. A posture, voice or script question only has the skills it checks. */
   skills?: Partial<Record<Skill, number>>;
+  /** a question with several checks: 0-100 for each */
+  checkScores?: Partial<Record<VideoCheck, number>>;
   keyPoints?: { point: string; covered: boolean; note?: string }[];
   wrongClaims?: string[];
   /** Measured by code */

@@ -220,7 +220,7 @@ export class TestsService {
       totalMarks: 0,
       maxMarks: test.questions.reduce((n, q) => n + q.marks, 0),
       // A script question without its own reference is marked against the script the BP reads
-      questions: test.questions.map((q) => (q.videoCheck === 'script' && !q.referenceScript && test.studyText ? { ...q, referenceScript: test.studyText } : q)),
+      questions: test.questions.map((q) => ((q.videoCheck === 'script' || q.checkMarks?.script) && !q.referenceScript && test.studyText ? { ...q, referenceScript: test.studyText } : q)),
       createdAt: now,
     };
     const answers: TestAnswer[] = test.questions.map((q) => ({ id: randomUUID(), submissionId: sub.id, questionId: q.id, type: q.type, maxMarks: q.marks, status: 'pending', jobAttempts: 0 }));
@@ -329,7 +329,7 @@ export class TestsService {
     };
     const questions = sub.questions.map((q) => {
       const a = byQuestion.get(q.id);
-      return { id: q.id, type: q.type, prompt: q.prompt, marks: q.marks, videoCheck: q.videoCheck, options: q.type === 'mcq' ? q.options : undefined, choice: a?.choice, text: a?.text, hasVideo: !!a?.video };
+      return { id: q.id, type: q.type, prompt: q.prompt, marks: q.marks, videoCheck: q.videoCheck, checks: q.checkMarks ? VIDEO_CHECKS.filter((c) => q.checkMarks?.[c]) : undefined, options: q.type === 'mcq' ? q.options : undefined, choice: a?.choice, text: a?.text, hasVideo: !!a?.video };
     });
     if (sub.status === 'in_progress') return { ...base, questions: questions.map((q, i) => ({ ...q, script: sub.questions[i].showScript ? sub.questions[i].referenceScript : undefined })), script: test && studyFor(test) };
     if (sub.status === 'grading') {
@@ -358,6 +358,7 @@ export class TestsService {
           // Practice also shows what a good answer is
           ideal: sub.practice ? (q.type === 'mcq' ? full?.options?.[full.correct ?? 0] : full?.modelAnswer || full?.referenceScript) || undefined : undefined,
           skills: e?.skills,
+          checkScores: e?.checkScores,
           keyPoints: e?.keyPoints?.map(({ point, covered }) => ({ point, covered })),
           metrics: e?.metrics && { wordsPerMinute: e.metrics.wordsPerMinute, fillerCount: e.metrics.fillerCount, longPauses: e.metrics.longPauses },
         };
@@ -528,9 +529,28 @@ export function validateQuestions(v: unknown, hasScript = false): TestQuestion[]
         if (!VIDEO_CHECKS.includes(raw.videoCheck as VideoCheck)) throw new BadRequestException(`${n}: choose posture, voice or script.`);
         q.videoCheck = raw.videoCheck as VideoCheck;
       }
+      // Two or three checks, each with its own marks; one check is saved as videoCheck like before
+      if (type === 'video' && raw.checkMarks !== undefined && raw.checkMarks !== null) {
+        const cm = raw.checkMarks as Record<string, unknown>;
+        if (typeof cm !== 'object' || Array.isArray(cm) || Object.keys(cm).some((k) => !VIDEO_CHECKS.includes(k as VideoCheck))) throw new BadRequestException(`${n}: choose posture, voice or script.`);
+        const picked = VIDEO_CHECKS.filter((c) => cm[c] !== undefined);
+        const marks = Object.fromEntries(picked.map((c) => [c, int(cm[c], 1, 100, `${n}: marks for ${c}`, 1)])) as Partial<Record<VideoCheck, number>>;
+        const total = picked.reduce((s, c) => s + (marks[c] ?? 0), 0);
+        if (total > 100) throw new BadRequestException(`${n}: the marks of the checks add up to more than 100.`);
+        if (picked.length === 1) {
+          q.videoCheck = picked[0];
+          q.marks = total;
+        } else if (picked.length > 1) {
+          delete q.videoCheck;
+          q.checkMarks = marks;
+          q.marks = total;
+        }
+      }
       if (raw.review !== undefined && !['ai', 'manual'].includes(raw.review as string)) throw new BadRequestException(`${n}: choose AI or manual review.`);
       if (raw.review === 'manual') q.review = 'manual';
-      const needsReference = q.review !== 'manual' && q.videoCheck !== 'posture' && q.videoCheck !== 'voice' && !(q.videoCheck === 'script' && hasScript);
+      const scriptChecked = q.checkMarks ? !!q.checkMarks.script : q.videoCheck === 'script';
+      const onlyLooks = q.checkMarks ? !q.checkMarks.script : q.videoCheck === 'posture' || q.videoCheck === 'voice';
+      const needsReference = q.review !== 'manual' && !onlyLooks && !(scriptChecked && hasScript);
       if (needsReference && !q.keyPoints.length && !(q.modelAnswer || q.referenceScript)) throw new BadRequestException(`${n}: add a ${type === 'written' ? 'model answer' : 'reference script'} or key points, so the AI knows what a good answer is.`);
     }
     return q;

@@ -546,6 +546,14 @@ input[type=file]::file-selector-button { font: inherit; font-weight: 500; min-he
 .tx-rec-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .tx-rec-head h2 { font-size: 1.3rem; font-weight: 600; }
 .tx-rec-prompt { margin-top: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.tx-check-pick { border: 1px solid var(--line, var(--field)); border-radius: 10px; padding: 12px 14px; margin: 12px 0; }
+.tx-check-pick legend { font-weight: 600; padding: 0 6px; }
+.tx-check-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 6px 0; }
+.tx-check-row + .tx-check-row { border-top: 1px solid var(--line, var(--field)); }
+.tx-check-row .check { align-items: flex-start; }
+.tx-check-row .check span { display: grid; gap: 2px; }
+.tx-check-marks { width: 92px; flex: none; margin: 0; }
+.tx-check-scores { list-style: none; padding: 0; margin: 0 0 10px; display: flex; flex-wrap: wrap; gap: 6px 18px; }
 .tx-checks { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; padding: 0; }
 .tx-checks li { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border-radius: 999px; background: var(--hl-soft); color: var(--ink-2); font-size: .9rem; font-weight: 500; }
 .tx-checks i { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--field); }

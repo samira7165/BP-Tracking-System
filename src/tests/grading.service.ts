@@ -24,7 +24,7 @@ import {
   weightedPercent,
   withAdminPrompt,
 } from './rubric';
-import { Evaluation, Rating, TestAnswer, TestQuestion } from './test.types';
+import { Evaluation, Rating, TestAnswer, TestQuestion, VIDEO_CHECKS, VideoCheck } from './test.types';
 import { TestsStore } from './tests.store';
 
 const MAX_TRIES = 3;
@@ -132,6 +132,7 @@ export class GradingService implements OnApplicationBootstrap, OnModuleDestroy {
 
   private mark(gemini: GeminiClient, answer: TestAnswer, q: TestQuestion): Promise<Evaluation> {
     if (q.type === 'written') return this.markWritten(gemini, answer, q);
+    if (q.checkMarks && Object.keys(q.checkMarks).length > 1) return this.markChecks(gemini, answer, q);
     if (q.videoCheck === 'posture') return this.markPosture(gemini, answer, q);
     if (q.videoCheck) return this.markSpoken(gemini, answer, q, q.videoCheck);
     return this.markVideo(gemini, answer, q);
@@ -205,8 +206,8 @@ export class GradingService implements OnApplicationBootstrap, OnModuleDestroy {
     };
   }
 
-  /** A voice or script question: only the sound counts. Voice is judged from the audio, the script from the text. */
-  private async markSpoken(gemini: GeminiClient, answer: TestAnswer, q: TestQuestion, check: 'voice' | 'script'): Promise<Evaluation> {
+  /** The sound of an answer, once: audio file, pauses and transcript. Delete heard.audio.path after. */
+  async listen(answer: TestAnswer) {
     if (!answer.video) throw new RetakeError('No video was sent for this question.');
     const audio = await this.audio.extract(join(ANSWER_DIR, answer.video.file));
     try {
@@ -214,56 +215,110 @@ export class GradingService implements OnApplicationBootstrap, OnModuleDestroy {
       const transcript = await this.transcription.transcribe(audio);
       await this.store.updateAnswer(answer.id, { transcript: transcript.text });
       if (countWords(transcript.text) < 3) throw new RetakeError('Almost nothing could be heard in this answer. Check the microphone.');
-      const vocab = vocabularyMetrics(transcript.text, q.keywords ?? [], q.bannedWords ?? [], audio.durationSec);
-      const metrics = { ...vocab, longPauses: timing.longPauses, talkRatio: timing.talkRatio === undefined ? undefined : Math.round(timing.talkRatio * 100) / 100 };
-      const { version, prompt, schema } = CHECK_RUBRICS[check];
-      const question = `QUESTION:\n"""\n${q.prompt}\n"""`;
-      const said = `TRANSCRIPT:\n"""\n${transcript.text}\n"""`;
-      let input: unknown[];
-      if (check === 'voice') {
-        const bytes = await readFile(audio.path);
-        const attached = bytes.length <= MAX_INLINE_AUDIO;
-        const measured = `MEASURED BY CODE: ${metrics.words} words${metrics.wordsPerMinute ? `, ${metrics.wordsPerMinute} words per minute` : ''}, ${metrics.fillerCount} filler words, ${metrics.longPauses} pauses of 2 s or more`;
-        const text = [question, lookFor(q), measured, said, attached ? 'The audio of the answer is attached.' : 'The audio was too long to attach; judge from the transcript and the numbers.'].join('\n\n');
-        input = [...(attached ? [{ type: 'audio', data: bytes.toString('base64'), mime_type: 'audio/mp3' }] : []), { type: 'text', text }];
-      } else {
-        const points = q.keyPoints ?? [];
-        const text = [
-          question,
-          `REFERENCE SCRIPT:\n"""\n${q.referenceScript || '(none given: judge from the question and key points)'}\n"""`,
-          points.length ? `KEY POINTS:\n${points.map((p, i) => `${i + 1}. ${p}`).join('\n')}` : 'KEY POINTS: none given; judge against the reference script.',
-          said,
-        ].join('\n\n');
-        input = [{ type: 'text', text }];
-      }
-      const raw = await this.ask(gemini, prompt, input, schema, scored);
-      const ai = pct(raw.score);
-      const base = {
-        rubricVersion: version,
-        model: this.model,
-        keyPoints: matchPoints(q.keyPoints ?? [], raw.keyPoints),
-        metrics,
-        studentFeedback: String(raw.studentFeedback ?? ''),
-        adminFeedback: String(raw.adminFeedback ?? ''),
-        generatedAt: new Date().toISOString(),
-      };
-      if (check === 'voice') {
-        const code = styleCodeScore(vocab.wordsPerMinute, timing.longPauses, audio.durationSec);
-        const percent = Math.round(code * 0.4 + ai * 0.6);
-        return { ...base, percent, skills: { talkingStyle: percent }, notes: { talkingStyle: String(raw.note ?? ''), codeScores: `Pace and pauses by code ${code}/100, AI ${ai}/100` } };
-      }
-      // Brand words and banned words are counted by code, when the trainer gave any
-      const words = q.keywords?.length || q.bannedWords?.length ? vocabularyCodeScore(vocab) : undefined;
-      return {
-        ...base,
-        percent: words === undefined ? ai : Math.round(ai * 0.8 + words * 0.2),
-        skills: { accuracy: ai, vocabulary: words },
-        wrongClaims: strings(raw.wrongClaims),
-        notes: { accuracy: String(raw.note ?? '') },
-      };
-    } finally {
+      return { audio, timing, transcript };
+    } catch (e) {
       await unlink(audio.path).catch(() => undefined);
+      throw e;
     }
+  }
+
+  /** A voice or script question: only the sound counts. Voice is judged from the audio, the script from the text. */
+  private async markSpoken(gemini: GeminiClient, answer: TestAnswer, q: TestQuestion, check: 'voice' | 'script'): Promise<Evaluation> {
+    const heard = await this.listen(answer);
+    try {
+      return await this.scoreSpoken(gemini, q, check, heard);
+    } finally {
+      await unlink(heard.audio.path).catch(() => undefined);
+    }
+  }
+
+  private async scoreSpoken(gemini: GeminiClient, q: TestQuestion, check: 'voice' | 'script', heard: Heard): Promise<Evaluation> {
+    const { audio, timing, transcript } = heard;
+    const vocab = vocabularyMetrics(transcript.text, q.keywords ?? [], q.bannedWords ?? [], audio.durationSec);
+    const metrics = { ...vocab, longPauses: timing.longPauses, talkRatio: timing.talkRatio === undefined ? undefined : Math.round(timing.talkRatio * 100) / 100 };
+    const { version, prompt, schema } = CHECK_RUBRICS[check];
+    const question = `QUESTION:\n"""\n${q.prompt}\n"""`;
+    const said = `TRANSCRIPT:\n"""\n${transcript.text}\n"""`;
+    let input: unknown[];
+    if (check === 'voice') {
+      const bytes = await readFile(audio.path);
+      const attached = bytes.length <= MAX_INLINE_AUDIO;
+      const measured = `MEASURED BY CODE: ${metrics.words} words${metrics.wordsPerMinute ? `, ${metrics.wordsPerMinute} words per minute` : ''}, ${metrics.fillerCount} filler words, ${metrics.longPauses} pauses of 2 s or more`;
+      const text = [question, lookFor(q), measured, said, attached ? 'The audio of the answer is attached.' : 'The audio was too long to attach; judge from the transcript and the numbers.'].join('\n\n');
+      input = [...(attached ? [{ type: 'audio', data: bytes.toString('base64'), mime_type: 'audio/mp3' }] : []), { type: 'text', text }];
+    } else {
+      const points = q.keyPoints ?? [];
+      const text = [
+        question,
+        `REFERENCE SCRIPT:\n"""\n${q.referenceScript || '(none given: judge from the question and key points)'}\n"""`,
+        points.length ? `KEY POINTS:\n${points.map((p, i) => `${i + 1}. ${p}`).join('\n')}` : 'KEY POINTS: none given; judge against the reference script.',
+        said,
+      ].join('\n\n');
+      input = [{ type: 'text', text }];
+    }
+    const raw = await this.ask(gemini, prompt, input, schema, scored);
+    const ai = pct(raw.score);
+    const base = {
+      rubricVersion: version,
+      model: this.model,
+      keyPoints: matchPoints(q.keyPoints ?? [], raw.keyPoints),
+      metrics,
+      studentFeedback: String(raw.studentFeedback ?? ''),
+      adminFeedback: String(raw.adminFeedback ?? ''),
+      generatedAt: new Date().toISOString(),
+    };
+    if (check === 'voice') {
+      const code = styleCodeScore(vocab.wordsPerMinute, timing.longPauses, audio.durationSec);
+      const percent = Math.round(code * 0.4 + ai * 0.6);
+      return { ...base, percent, skills: { talkingStyle: percent }, notes: { talkingStyle: String(raw.note ?? ''), codeScores: `Pace and pauses by code ${code}/100, AI ${ai}/100` } };
+    }
+    // Brand words and banned words are counted by code, when the trainer gave any
+    const words = q.keywords?.length || q.bannedWords?.length ? vocabularyCodeScore(vocab) : undefined;
+    return {
+      ...base,
+      percent: words === undefined ? ai : Math.round(ai * 0.8 + words * 0.2),
+      skills: { accuracy: ai, vocabulary: words },
+      wrongClaims: strings(raw.wrongClaims),
+      notes: { accuracy: String(raw.note ?? '') },
+    };
+  }
+
+  /** Two or three checks on one answer: each is scored on its own, and the marks of each check count. */
+  private async markChecks(gemini: GeminiClient, answer: TestAnswer, q: TestQuestion): Promise<Evaluation> {
+    const weights = q.checkMarks ?? {};
+    const checks = VIDEO_CHECKS.filter((c) => weights[c]);
+    // The key points are what must be said when the script is checked; posture and voice then look at nothing special
+    const plain = weights.script ? { ...q, keyPoints: [] } : q;
+    const parts: Partial<Record<VideoCheck, Evaluation>> = {};
+    if (weights.posture) parts.posture = await this.markPosture(gemini, answer, plain);
+    if (weights.voice || weights.script) {
+      const heard = await this.listen(answer);
+      try {
+        if (weights.voice) parts.voice = await this.scoreSpoken(gemini, plain, 'voice', heard);
+        if (weights.script) parts.script = await this.scoreSpoken(gemini, q, 'script', heard);
+      } finally {
+        await unlink(heard.audio.path).catch(() => undefined);
+      }
+    }
+    const all = checks.map((c) => parts[c] as Evaluation);
+    const total = checks.reduce((n, c) => n + (weights[c] ?? 0), 0);
+    const label = { posture: 'Posture', voice: 'Voice', script: 'Script' };
+    return {
+      rubricVersion: all.map((e) => e.rubricVersion).join('+'),
+      model: this.model,
+      percent: Math.round(checks.reduce((n, c) => n + (parts[c] as Evaluation).percent * (weights[c] ?? 0), 0) / total),
+      checkScores: Object.fromEntries(checks.map((c) => [c, (parts[c] as Evaluation).percent])),
+      skills: Object.assign({}, ...all.map((e) => e.skills)),
+      keyPoints: parts.script?.keyPoints ?? parts.posture?.keyPoints ?? parts.voice?.keyPoints,
+      wrongClaims: parts.script?.wrongClaims,
+      metrics: parts.script?.metrics ?? parts.voice?.metrics,
+      notes: Object.assign({}, ...all.map((e) => e.notes)),
+      presentation: parts.posture?.presentation,
+      frames: parts.posture?.frames,
+      studentFeedback: all.map((e) => e.studentFeedback).filter(Boolean).join('\n\n'),
+      adminFeedback: checks.map((c) => ((parts[c] as Evaluation).adminFeedback ? `${label[c]}: ${(parts[c] as Evaluation).adminFeedback}` : '')).filter(Boolean).join('\n\n'),
+      generatedAt: new Date().toISOString(),
+    };
   }
 
   /**
@@ -346,6 +401,7 @@ export class GradingService implements OnApplicationBootstrap, OnModuleDestroy {
   }
 }
 
+type Heard = Awaited<ReturnType<GradingService['listen']>>;
 const pct = (v: unknown) => Math.max(0, Math.min(100, Math.round(Number(v) || 0)));
 const lookFor = (q: TestQuestion) => (q.keyPoints?.length ? `WHAT TO LOOK FOR:\n${q.keyPoints.map((p, i) => `${i + 1}. ${p}`).join('\n')}` : 'WHAT TO LOOK FOR: nothing special.');
 /** The reply has to hold a score. */

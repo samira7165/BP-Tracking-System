@@ -559,4 +559,5 @@ window.addEventListener('beforeunload', (e) => {
 });
 
 // ---------- start ----------
-api('/api/admin/session').then(showDashboard, showLogin);
+// After every admin script has run (they load after this one), so a fast answer cannot call code that is not there yet
+document.addEventListener('DOMContentLoaded', () => api('/api/admin/session').then(showDashboard, showLogin));
