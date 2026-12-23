@@ -24,6 +24,8 @@ const RECOVER_EVERY_MS = 30 * 1000;
 @Injectable()
 export class RecordingsService implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly logger = new Logger(RecordingsService.name);
+  /** Event test recordings of one BP for one event are taken one at a time, so a double tap cannot send two live presentations. */
+  private readonly stepLocks = new Map<string, Promise<void>>();
   /** Takes go to the AI one by one, in the order they arrived. */
   private recoverTimer?: NodeJS.Timeout;
 
@@ -70,13 +72,35 @@ export class RecordingsService implements OnApplicationBootstrap, OnModuleDestro
   }
 
   async create(file: Express.Multer.File, dto: CreateRecordingDto, bp?: Bp): Promise<Recording> {
+    const unlock = bp && dto.eventId && (dto.purpose === 'readiness' || dto.purpose === 'live') ? await this.lockStep(`${bp.id}/${dto.eventId}`) : undefined;
+    try {
+      return await this.save(file, dto, bp);
+    } finally {
+      unlock?.();
+    }
+  }
+
+  private async lockStep(key: string): Promise<() => void> {
+    const before = this.stepLocks.get(key) ?? Promise.resolve();
+    let release!: () => void;
+    const mine = before.then(() => new Promise<void>((r) => (release = r)));
+    this.stepLocks.set(key, mine);
+    await before;
+    await Promise.resolve(); // release is set once mine has started
+    return () => {
+      release();
+      if (this.stepLocks.get(key) === mine) this.stepLocks.delete(key);
+    };
+  }
+
+  private async save(file: Express.Multer.File, dto: CreateRecordingDto, bp?: Bp): Promise<Recording> {
     let script: Script;
     try {
       script = await this.scriptFor(dto);
       if (bp && dto.eventId && !(await this.store.isOnEvent(bp.id, dto.eventId))) throw new BadRequestException('You are not on this event (any more). Choose another event, then send again.');
       // A step of the event test: only when it is open, and only with the event's script
       if (dto.purpose) {
-        if (!bp || !dto.eventId) throw new BadRequestException('A test recording needs a signed-in brand promoter and an event.');
+        if (!bp || !dto.eventId) throw new BadRequestException('Open the recorder from your event on the Tasks page, then record again.');
         await this.events.assertStepOpen(bp, dto.eventId, dto.purpose, script.id);
       }
     } catch (e) {

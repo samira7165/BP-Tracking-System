@@ -143,6 +143,8 @@ export class EventsService {
           script: scripts.get(event.testScriptId!),
           liveScript: scripts.get(event.liveScriptId || event.testScriptId!),
         },
+        // Practise the event's script before and during the event; without one, any script
+        practice: { open: today.date <= event.endsOn, script: scripts.get(event.liveScriptId || event.testScriptId || '') },
       };
     });
   }
@@ -198,6 +200,12 @@ export class EventsService {
   async assertStepOpen(bp: Bp, eventId: string, purpose: Purpose, scriptId: string) {
     const event = (await this.mine(bp)).find((e) => e.id === eventId);
     if (!event) throw new BadRequestException('You are not on this event (any more).');
+    if (purpose === 'practice') {
+      if (!event.practice.open) throw new BadRequestException('This event is over, so you cannot practise for it any more.');
+      const want = event.liveScriptId || event.testScriptId;
+      if (want && scriptId !== want) throw new BadRequestException('This is not the script for this event. Open Practise again from the Tasks page.');
+      return;
+    }
     const test = event.test;
     if (!test) throw new BadRequestException('This event has no test.');
     if (!event.task.checkedInAt) throw new BadRequestException('Check in at the event first, then take the test.');

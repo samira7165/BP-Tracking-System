@@ -2,6 +2,9 @@
 // Uses $, esc, errorText, fmtDate from report.js and bpReady, goSignIn from bp.js.
 const STATUS = { assigned: 'Not started', started: 'Started', done: 'Done' };
 const REC_STATUS = { checking: 'Being checked', received: 'Sent', retake: 'Record again' };
+const KIND = { practice: 'Practice', readiness: 'Readiness test', live: 'Live presentation' };
+const results = {}; // the AI's feedback per recording, loaded when opened
+let poll = null;
 let events = [];
 let recordings = [];
 
@@ -30,24 +33,78 @@ function render() {
     : '<div class="empty"><p><b>No events yet</b></p><p>When your admin puts you on an event, you see it here with your task.</p></div>';
 }
 
-/** Every recording of this BP: day and time, event, script, length, and whether it arrived. */
-function renderTimetable() {
-  $('timetable').classList.remove('hidden');
-  $('timetable-list').innerHTML = recordings.length
-    ? `<table class="ev-times"><thead><tr><th>Recorded</th><th>Event</th><th>Script</th><th>Length</th><th>Status</th></tr></thead><tbody>${recordings
-        .map(
-          (r) => `<tr><td data-l="Recorded" class="num">${fmtDate(r.createdAt)}</td><td data-l="Event">${r.eventTitle ? esc(r.eventTitle) : '<span class="muted">No event</span>'}</td>
-            <td data-l="Script">${esc(r.title || 'Untitled')}</td><td data-l="Length" class="num">${r.durationSec ? fmtTime(r.durationSec) : '–'}${r.mode === 'audio' ? ' audio' : ''}</td>
-            <td data-l="Status"><span class="ev-status ${r.status === 'received' ? 'done' : r.status === 'retake' ? 'retake' : ''}">${REC_STATUS[r.status]}</span>${r.message ? `<small class="ev-why">${esc(r.message)}</small>` : ''}</td></tr>`,
-        )
-        .join('')}</tbody></table>`
-    : '<p class="empty">You have not recorded anything yet.</p>';
+/** Practice for this event: the button, and what the event's script is. */
+function practiceHtml(e) {
+  const p = e.practice || {};
+  if (!p.open) return '';
+  const s = p.script;
+  return `<div class="ev-practice"><h4>Practice</h4>
+    <p class="ev-text">${s ? `Record <b>${esc(s.title)}</b> on ${s.mode === 'audio' ? 'audio' : 'video'} as often as you like.` : 'Record a script for this event as often as you like.'} The AI checks each one and shows how you did. Practice does not count for the event test.</p>
+    <a class="btn btn-ink" href="/?event=${esc(e.id)}&step=practice">Practise</a></div>`;
 }
 
-/** "2 recordings, last one 21 Dec 2026, 6:42 PM" */
-function recordedLine(id) {
-  const own = recordings.filter((r) => r.eventId === id);
-  return own.length ? `${own.length} recording${own.length === 1 ? '' : 's'}, last one ${fmtDate(own[0].createdAt)}` : 'No recording for this event yet';
+/** This event's recordings, newest first; ones the AI marked open to show the result. */
+function timetableHtml(e) {
+  const own = recordings.filter((r) => r.eventId === e.id);
+  const rows = own
+    .map((r) => {
+      const kind = KIND[r.purpose] || 'Recording';
+      const marked = r.purpose && r.status === 'received' && typeof r.score === 'number';
+      const state = marked
+        ? `<b class="num">${Math.round(r.score)}</b><span class="muted"> out of 100</span>`
+        : `<span class="ev-status ${r.status === 'received' ? 'done' : r.status === 'retake' ? 'retake' : ''}">${r.status === 'checking' && r.purpose ? 'AI is checking' : REC_STATUS[r.status]}</span>`;
+      const head = `<span class="tt-when num">${fmtDate(r.createdAt)}</span><span class="tt-kind">${kind}</span><span class="tt-state">${state}</span>`;
+      if (r.purpose && r.purpose !== 'practice') return `<li class="tt-row">${head}<a class="go-link" href="/exams#event/${esc(e.id)}">See in event test</a></li>`;
+      if (!marked) return `<li class="tt-row">${head}${r.message ? `<small class="ev-why">${esc(r.message)}</small>` : ''}</li>`;
+      return `<li><details class="tt-more" data-rec="${esc(r.id)}"><summary class="tt-row">${head}<span class="go-link" aria-hidden="true">Result</span></summary><div class="tt-result">${results[r.id] ? feedbackHtml(results[r.id]) : '<p class="muted">Loading…</p>'}</div></details></li>`;
+    })
+    .join('');
+  return `<div class="ev-tt" id="tt-${esc(e.id)}"><h4>Timetable</h4>${own.length ? `<ol class="tt-list">${rows}</ol>` : '<p class="muted small">No recordings for this event yet.</p>'}</div>`;
+}
+
+/** The AI's result for one practice: score, what was left out and tips. */
+function feedbackHtml(r) {
+  const list = (title, items) => (items?.length ? `<h5>${title}</h5><ul>${items.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '');
+  const words = r.keywords?.length ? `<h5>Words you had to say</h5><ul class="kw-list">${r.keywords.map((k) => `<li class="${k.said ? 'yes' : 'no'}"><span class="kw-mark" aria-hidden="true">${k.said ? '✓' : '✗'}</span>${esc(k.keyword)}<span class="sr">${k.said ? ', said' : ', not said'}</span></li>`).join('')}</ul>` : '';
+  const look = r.appearance ? `<h5>How you looked${typeof r.appearance.score === 'number' ? `: ${Math.round(r.appearance.score)}` : ''}</h5>${r.appearance.summary ? `<p>${esc(r.appearance.summary)}</p>` : ''}${list('Do this next time', r.appearance.improvements)}` : '';
+  return `${r.summary ? `<p>${esc(r.summary)}</p>` : ''}${list('You left out', r.missingParts)}${list('Tips', r.suggestions)}${words}${look}`;
+}
+
+/** Opening a result loads it once. */
+document.addEventListener(
+  'toggle',
+  async (x) => {
+    const d = x.target;
+    if (!d.matches?.('details.tt-more') || !d.open || results[d.dataset.rec]) return;
+    const box = d.querySelector('.tt-result');
+    try {
+      const rec = await call(`/api/recordings/${encodeURIComponent(d.dataset.rec)}`);
+      results[d.dataset.rec] = rec.result || { summary: 'No result for this recording.' };
+      box.innerHTML = feedbackHtml(results[d.dataset.rec]);
+    } catch (err) {
+      box.innerHTML = `<p class="error">${esc(err.message)}</p>`;
+    }
+  },
+  true,
+);
+
+/** While the AI checks a practice, look again now and then; only the timetables are drawn again, so typed notes stay. */
+function watchChecking() {
+  clearTimeout(poll);
+  if (!recordings.some((r) => r.purpose && r.status === 'checking')) return;
+  poll = setTimeout(async () => {
+    try {
+      recordings = await call('/api/recordings');
+      for (const e of events) {
+        const box = $('tt-' + e.id);
+        if (!box) continue;
+        const open = [...box.querySelectorAll('details[open]')].map((d) => d.dataset.rec);
+        box.outerHTML = timetableHtml(e);
+        for (const id of open) $('tt-' + e.id).querySelector(`details[data-rec="${id}"]`)?.setAttribute('open', '');
+      }
+    } catch {}
+    watchChecking();
+  }, 8000);
 }
 
 /** Attendance: the button, when it opens, or when it was done; then the way to the event test. */
@@ -103,7 +160,9 @@ function card(e) {
     ${checkInHtml(e)}
     ${e.description ? `<p class="ev-text">${esc(e.description)}</p>` : ''}
     <div class="ev-task"><h4>Your task</h4><p class="ev-text">${esc(t.task)}</p></div>
-    <div class="ev-rec"><p class="muted small">${times ? `${times}<br />` : ''}${recordedLine(e.id)}</p>${e.endsOn >= today() ? `<a class="btn" href="/?event=${id}">Record for this event</a>` : ''}</div>
+    ${times ? `<p class="muted small">${times}</p>` : ''}
+    ${practiceHtml(e)}
+    ${timetableHtml(e)}
     <div class="field"><label for="note-${id}">Note for your admin (optional)</label><textarea id="note-${id}" rows="2" maxlength="1000" placeholder="For example: 40 customers signed up">${esc(t.note || '')}</textarea></div>
     <p class="error hidden" role="alert"></p>
     <div class="ev-foot">${
@@ -142,7 +201,7 @@ bpReady.then(async () => {
   try {
     [events, recordings] = await Promise.all([call('/api/events'), call('/api/recordings')]);
     render();
-    renderTimetable();
+    watchChecking();
   } catch (e) {
     $('events').innerHTML = '';
     $('load-error').textContent = e.message;

@@ -11,8 +11,10 @@ export const EARLY_MINUTES = 30;
 /** A phone's location can be off by this much; more than this is not counted in the BP's favour. */
 export const MAX_ACCURACY_HELP_M = 100;
 
-export type Purpose = 'readiness' | 'live';
-export const isPurpose = (v: unknown): v is Purpose => v === 'readiness' || v === 'live';
+/** practice: any time before the event ends, as often as the BP likes; it never counts for the event test. */
+export type Purpose = 'practice' | 'readiness' | 'live';
+export const PURPOSES: Purpose[] = ['practice', 'readiness', 'live'];
+export const isPurpose = (v: unknown): v is Purpose => PURPOSES.includes(v as Purpose);
 
 /** Metres between two points on the earth. */
 export function distanceM(lat1: number, lng1: number, lat2: number, lng2: number): number {

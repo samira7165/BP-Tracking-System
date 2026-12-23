@@ -1061,3 +1061,20 @@ a.st-warn { color: var(--warn); text-decoration: underline; text-underline-offse
 .aud-people { list-style: none; display: grid; gap: 6px; margin: 0 0 12px; padding: 0; }
 .aud-people li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 12px; border-radius: var(--r); background: var(--bg); }
 .aud-summary { margin: 14px 0 0; }
+
+/* ---------- Event card: practice and its own timetable ---------- */
+.ev-practice, .ev-tt { display: grid; gap: 8px; justify-items: start; margin-top: 14px; }
+.ev-practice h4, .ev-tt h4 { margin: 0; font-size: 1rem; }
+.ev-practice .ev-text { margin: 0; }
+.tt-list { list-style: none; display: grid; gap: 6px; width: 100%; margin: 0; padding: 0; }
+.tt-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 44px; padding: 8px 12px; border-radius: var(--r); background: var(--bg); }
+.tt-when { flex: 1 1 11em; color: var(--ink-2); font-size: .92rem; }
+.tt-kind { font-weight: 600; }
+.tt-state b { font-size: 1.05rem; color: var(--blue); }
+.tt-more > summary { cursor: pointer; list-style: none; }
+.tt-more > summary::-webkit-details-marker { display: none; }
+.tt-more[open] > summary .go-link { visibility: hidden; }
+.tt-result { padding: 10px 12px 4px; }
+.tt-result h5 { font-size: .95rem; margin: 12px 0 4px; }
+.tt-result ul:not(.kw-list) { margin: 0 0 0 20px; }
+.tt-result p { margin: 0 0 6px; }

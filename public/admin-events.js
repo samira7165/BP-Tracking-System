@@ -5,7 +5,7 @@ const EV_STATUS = { assigned: 'Not started', started: 'Started', done: 'Done' };
 let editingEvent = null;
 let eventDirty = false;
 let eventScripts = [];
-const STEP_LABEL = { readiness: 'Readiness test', live: 'Live presentation' };
+const STEP_LABEL = { practice: 'Practice', readiness: 'Readiness test', live: 'Live presentation' };
 
 /** "23.81, 90.41" or a Google Maps link → { lat, lng }; empty → null; anything else → undefined. */
 function parsePlace(text) {
@@ -177,6 +177,9 @@ function testHtml(t) {
   if (x) {
     const tries = x.recordings.filter((r) => r.purpose === 'readiness');
     const live = x.recordings.filter((r) => r.purpose === 'live');
+    const practice = x.recordings.filter((r) => r.purpose === 'practice');
+    const best = Math.max(...practice.filter((r) => r.status === 'done').map((r) => Math.round(r.score)));
+    if (practice.length) parts.push(`<li><b>Practice</b> ${practice.length} time${practice.length === 1 ? '' : 's'}${Number.isFinite(best) ? `, best ${best}` : ''}</li>`);
     const link = (r, i) => `<a class="link" href="#recordings/${esc(r.id)}">${r.status === 'done' ? Math.round(r.score) : r.status === 'checking' ? 'checking' : r.status === 'retake' ? 'record again' : 'failed'}</a>`;
     const verdict = x.ready ? '<span class="ev-status done">Ready</span>' : x.notReady ? '<span class="ev-status bad">Not ready</span>' : '';
     if (tries.length) parts.push(`<li><b>Readiness test</b> ${tries.map(link).join(', ')} ${verdict}</li>`);

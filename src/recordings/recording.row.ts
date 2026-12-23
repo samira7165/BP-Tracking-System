@@ -10,7 +10,7 @@ export interface RecordingSummary {
   speaker?: string;
   eventId?: string;
   eventTitle?: string;
-  purpose?: 'readiness' | 'live';
+  purpose?: 'practice' | 'readiness' | 'live';
   durationSec?: number;
   createdAt: string;
   status: RecordingStatus;

@@ -26,6 +26,6 @@ export class CreateRecordingDto {
 
   /** A step of the event test: readiness (after check-in) or live (the presentation). Needs eventId. */
   @IsOptional()
-  @IsIn(['readiness', 'live'], { message: 'purpose must be readiness or live' })
-  purpose?: 'readiness' | 'live';
+  @IsIn(['practice', 'readiness', 'live'], { message: 'purpose must be practice, readiness or live' })
+  purpose?: 'practice' | 'readiness' | 'live';
 }

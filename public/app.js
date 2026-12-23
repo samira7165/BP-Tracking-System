@@ -45,7 +45,8 @@ const script = () => scripts.find((s) => s.id === $('script-select').value);
 /** Opened from an event test (?event=…&step=readiness|live): script and event are fixed. */
 const eventStep = (() => {
   const q = new URLSearchParams(location.search);
-  return q.get('event') && ['readiness', 'live'].includes(q.get('step')) ? { eventId: q.get('event'), purpose: q.get('step'), event: null } : null;
+  // Practice unless it is a step of the event test
+  return q.get('event') ? { eventId: q.get('event'), purpose: ['readiness', 'live'].includes(q.get('step')) ? q.get('step') : 'practice', event: null } : null;
 })();
 /** The chosen script is audio only: microphone, no camera. */
 const audioMode = () => script()?.recordingMode === 'audio';
@@ -78,11 +79,11 @@ function render() {
     else li.removeAttribute('aria-current');
   }
   const locked = RecordState.locked(state);
-  $('script-select').disabled = locked || !scripts.length || !!eventStep;
+  $('script-select').disabled = locked || !scripts.length || (!!eventStep && eventStep.lockScript !== false);
   $('event-select').disabled = locked || !!eventStep;
   $('cam-select').disabled = locked || !devices.current();
   $('mic-select').disabled = locked || !devices.current();
-  $('file-input').disabled = locked || !!eventStep; // event tests are recorded here, not uploaded
+  $('file-input').disabled = locked || (!!eventStep && eventStep.purpose !== 'practice'); // event tests are recorded here, not uploaded
   $('btn-record').disabled = state !== 'ready' || !script() || (eventStep && !eventStep.ready);
   const live = state === 'recording' || state === 'paused';
   $('rec-pill').hidden = !live;
@@ -681,8 +682,32 @@ $('btn-again').onclick = () => {
   go(devices.current() ? 'again' : 'againNoCamera');
 };
 
+/** Practice for an event: its script when it has one (else any), as often as the BP likes. */
+function applyPractice() {
+  const e = eventStep.event;
+  const id = e?.practice?.script?.id;
+  if (!e || !e.practice?.open || (id && !scripts.some((s) => s.id === id))) {
+    toast(e && !e.practice?.open ? 'This event is over, so you cannot practise for it any more.' : 'This practice could not be opened. Go back to Tasks and press Practise again.', true);
+    return;
+  }
+  eventStep.ready = true;
+  eventStep.lockScript = !!id;
+  if (id) $('script-select').value = id;
+  $('event-select').value = e.id;
+  showScript();
+  const h1 = document.querySelector('#view-studio .rx-h1');
+  if (h1) h1.textContent = 'Practise for your event';
+  $('lead').textContent = `Record it like you will at ${e.title}. The AI checks what you say${audioMode() ? '' : ' and how you look'}, and you see the result on the Tasks page. Practice does not count for the event test.`;
+  $('sent-title').textContent = 'Your practice was sent';
+  $('sent-lead').textContent = 'The AI is checking it now. Your result shows under the event on the Tasks page.';
+  $('sent-go').href = `/events#ev-${encodeURIComponent(e.id)}`;
+  $('sent-go').textContent = 'See my result';
+  render();
+}
+
 /** Event test step: pick its script, lock the choices and say what this recording is for. */
 function applyEventStep() {
+  if (eventStep.purpose === 'practice') return applyPractice();
   const e = eventStep.event;
   const t = e?.test;
   const live = eventStep.purpose === 'live';
@@ -778,6 +803,8 @@ $('btn-clear-takes').onclick = () => {
 
 // ---------- start ----------
 (async () => {
+  // Recording happens for an event: from Practise or the event test
+  if (!eventStep) return location.replace('/events');
   me = await bpReady;
   render();
   await Promise.all([loadScripts(), loadEvents()]);
