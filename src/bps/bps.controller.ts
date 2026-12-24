@@ -1,10 +1,27 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Req, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, ForbiddenException, Get, HttpCode, Param, Post, Put, Req, Res, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { memoryStorage } from 'multer';
 import { CookieOptions, Request, Response } from 'express';
 import { AdminGuard } from '../admin/admin.guard';
 import { testLoginAllowed } from '../common/test-login';
 import { Bp } from './bp.types';
 import { BpGuard, CurrentBp } from './bp.guard';
-import { BP_COOKIE, BP_SESSION_MS, BpsService } from './bps.service';
+import { BP_COOKIE, BP_SESSION_MS, BpsService, PHOTO_MAX_MB } from './bps.service';
+
+/** A profile picture: small, so kept in memory until its type is checked. */
+const photoUpload = FileInterceptor('photo', { storage: memoryStorage(), limits: { fileSize: PHOTO_MAX_MB * 1024 * 1024 + 1, files: 1 } });
+
+const sendPhoto = (res: Response, f: { path: string; mime: string }) => {
+  res.type(f.mime);
+  res.set('Cache-Control', 'private, max-age=86400'); // the address changes with each new picture
+  res.sendFile(f.path, (e) => e && !res.headersSent && res.sendStatus(404));
+};
+
+/** The admin looking at the BP pages has no profile to change. */
+const own = (bp: Bp | undefined): Bp => {
+  if (!bp) throw new ForbiddenException('Sign in as a brand promoter to change a profile.');
+  return bp;
+};
 
 const cookieOptions = (req: Request): CookieOptions => ({
   httpOnly: true,
@@ -15,7 +32,7 @@ const cookieOptions = (req: Request): CookieOptions => ({
 });
 
 /** What the BP's own pages may know. */
-const profile = (bp: Bp) => ({ id: bp.id, name: bp.name, phone: bp.phone, division: bp.division, district: bp.district });
+const profile = (bp: Bp) => ({ id: bp.id, name: bp.name, phone: bp.phone, division: bp.division, district: bp.district, email: bp.email, birthDate: bp.birthDate, address: bp.address, education: bp.education, bio: bp.bio, photo: bp.photo });
 
 @Controller('bp')
 export class BpController {
@@ -51,6 +68,34 @@ export class BpController {
   me(@CurrentBp() bp: Bp | undefined) {
     return bp ? profile(bp) : { name: 'Admin preview', division: 'Dhaka', district: 'Dhaka', preview: true };
   }
+
+  /** Profile details: email, birthDate (YYYY-MM-DD), address, education, bio. */
+  @Put('me')
+  @UseGuards(BpGuard)
+  async update(@Body() body: Record<string, unknown>, @CurrentBp() bp: Bp | undefined) {
+    return profile(await this.bps.updateProfile(own(bp).id, body ?? {}));
+  }
+
+  /** multipart/form-data: photo (JPEG, PNG or WebP) */
+  @Post('me/photo')
+  @HttpCode(200)
+  @UseGuards(BpGuard)
+  @UseInterceptors(photoUpload)
+  async setPhoto(@UploadedFile() file: Express.Multer.File, @CurrentBp() bp: Bp | undefined) {
+    return profile(await this.bps.setPhoto(own(bp).id, file));
+  }
+
+  @Delete('me/photo')
+  @UseGuards(BpGuard)
+  async removePhoto(@CurrentBp() bp: Bp | undefined) {
+    return profile(await this.bps.removePhoto(own(bp).id));
+  }
+
+  @Get('me/photo')
+  @UseGuards(BpGuard)
+  async photo(@CurrentBp() bp: Bp | undefined, @Res() res: Response) {
+    sendPhoto(res, await this.bps.photoFile(own(bp).id));
+  }
 }
 
 @Controller('admin/bps')
@@ -61,6 +106,11 @@ export class AdminBpsController {
   @Get()
   list() {
     return this.bps.list();
+  }
+
+  @Get(':id/photo')
+  async photo(@Param('id') id: string, @Res() res: Response) {
+    sendPhoto(res, await this.bps.photoFile(id));
   }
 
   @Put(':id/status')

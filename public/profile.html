@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>My profile | Promotify</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="preload" href="/fonts/anek-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <script src="/theme.js"></script>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body class="page-learn">
+  <header class="topbar learn-top">
+    <a class="wordmark home-link" href="/events">Promo<mark>tify</mark></a>
+    <nav class="top-nav" aria-label="Main">
+      <a href="/events">Tasks</a>
+      <a href="/learn">Learn</a>
+      <a href="/exams">Exams</a>
+    </nav>
+  </header>
+
+  <main class="learn pf">
+    <div class="page-head">
+      <div><h1 class="learn-h1">My profile</h1><p class="learn-sub">Your trainer sees this with your courses, exams and recordings.</p></div>
+    </div>
+
+    <section class="panel-card pf-photo" aria-labelledby="pf-photo-title">
+      <div class="pf-pic" id="pf-pic" aria-hidden="true"></div>
+      <div class="pf-photo-body">
+        <h2 id="pf-photo-title">Profile picture</h2>
+        <p class="muted">A clear photo of your face. JPG, PNG or WebP.</p>
+        <div class="pf-btns">
+          <label class="btn" id="pf-pick-label"><input type="file" id="pf-file" accept="image/jpeg,image/png,image/webp" class="sr" /><span id="pf-pick-text">Add picture</span></label>
+          <button type="button" class="link link-danger" id="pf-remove" hidden>Remove picture</button>
+        </div>
+        <p class="pf-status" id="pf-photo-status" role="status" aria-live="polite"></p>
+      </div>
+    </section>
+
+    <section class="panel-card" aria-labelledby="pf-acc-title">
+      <h2 id="pf-acc-title">Account</h2>
+      <dl class="pf-facts" id="pf-account"></dl>
+      <p class="muted">To change these, ask your admin.</p>
+    </section>
+
+    <form class="panel-card pf-form" id="pf-form" novalidate aria-labelledby="pf-form-title">
+      <h2 id="pf-form-title">About me</h2>
+      <div class="pf-row">
+        <div class="field"><label for="pf-email">Email (optional)</label><input id="pf-email" type="email" autocomplete="email" maxlength="120" placeholder="name@example.com" /></div>
+        <div class="field"><label for="pf-birthDate">Date of birth (optional)</label><input id="pf-birthDate" type="date" autocomplete="bday" /></div>
+      </div>
+      <div class="field"><label for="pf-address">Address (optional)</label><textarea id="pf-address" rows="2" maxlength="300" autocomplete="street-address"></textarea></div>
+      <div class="field"><label for="pf-education">Education (optional)</label><input id="pf-education" maxlength="200" placeholder="For example: HSC, or BBA at Dhaka University" /></div>
+      <div class="field"><div class="label-row"><label for="pf-bio">About you (optional)</label><span class="text-count" id="pf-bio-count"></span></div><textarea id="pf-bio" rows="4" maxlength="1000" placeholder="A few lines: your work so far, languages you speak, what you enjoy selling"></textarea></div>
+      <p class="error hidden" id="pf-error" role="alert"></p>
+      <div class="pf-foot"><button class="btn btn-ink" id="pf-save">Save profile</button><span class="pf-status" id="pf-status" role="status" aria-live="polite"></span></div>
+    </form>
+  </main>
+
+  <script src="/report.js"></script>
+  <script src="/art.js"></script>
+  <script src="/bp.js"></script>
+  <script src="/profile.js"></script>
+</body>
+</html>

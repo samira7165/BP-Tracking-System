@@ -33,7 +33,7 @@ function renderPromoters() {
   $('promoters').innerHTML = list.length
     ? `<table><thead><tr><th>Brand promoter</th><th>Mobile</th><th>Territory</th><th>State</th><th>Signed up</th><th><span class="sr">Actions</span></th></tr></thead><tbody>${list
         .map(
-          (b) => `<tr><td class="cell-main cell-bp"><b>${esc(b.name)}</b></td><td data-l="Mobile" class="num">${esc(b.phone)}</td><td data-l="Territory">${esc(b.district)}, ${esc(b.division)}</td>
+          (b) => `<tr><td class="cell-main cell-bp"><a class="bp-link" href="#promoters/${esc(b.id)}">${bpPic(b, 'bp-avatar')}<b>${esc(b.name)}</b></a></td><td data-l="Mobile" class="num">${esc(b.phone)}</td><td data-l="Territory">${esc(b.district)}, ${esc(b.division)}</td>
             <td data-l="State"><span class="state ${BP_STATE[b.status][1]}">${BP_STATE[b.status][0]}</span></td><td data-l="Signed up" class="num">${fmtDate(b.createdAt)}</td>
             <td class="cell-actions">${b.status === 'approved' ? act('New password', 'resetBpPassword', b.id) + act('Block', 'blockBp', b.id) : act(b.status === 'pending' ? 'Approve' : 'Unblock', 'approveBp', b.id)}${act('Delete', 'deleteBp', b.id, true)}</td></tr>`,
         )
@@ -51,7 +51,12 @@ async function bpAction(done, fn) {
   } catch (e) {
     toast(e.message, true);
   }
-  showPromoters();
+  // On a profile: show it again, or go back to the list when it was deleted
+  if (/^#promoters\/./.test(location.hash)) {
+    loadBps().catch(() => undefined);
+    if (done === 'Account deleted') location.hash = '#promoters';
+    else openPromoter(promoterId);
+  } else showPromoters();
 }
 
 window.approveBp = (id) => bpAction(`${bpName(id)} can sign in now`, () => api(`${BPS_API}/${id}/status`, { method: 'PUT', body: { status: 'approved' } }));

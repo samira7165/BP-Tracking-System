@@ -45,6 +45,12 @@ export const ADDED_COLUMNS: [string, string, string][] = [
   ['event_tasks', 'check_in_accuracy_m', "INT UNSIGNED NULL COMMENT 'How sure the phone was' AFTER check_in_lng"],
   ['event_tasks', 'check_in_distance_m', "INT UNSIGNED NULL COMMENT 'From the event place; empty when it has none' AFTER check_in_accuracy_m"],
   ['recordings', 'purpose', "VARCHAR(10) NULL COMMENT 'Event test step: readiness or live' AFTER event_id"],
+  ['bps', 'email', "VARCHAR(120) NULL COMMENT 'Profile, filled in by the BP' AFTER district"],
+  ['bps', 'birth_date', "DATE NULL AFTER email"],
+  ['bps', 'address', "VARCHAR(300) NULL AFTER birth_date"],
+  ['bps', 'education', "VARCHAR(200) NULL AFTER address"],
+  ['bps', 'bio', "TEXT NULL AFTER education"],
+  ['bps', 'photo', "VARCHAR(80) NULL COMMENT 'Profile picture: file name in uploads/photos' AFTER bio"],
 ];
 
 export const TABLES = [
@@ -267,5 +273,17 @@ export const TABLES = [
     UNIQUE KEY uq_answer (submission_id, question_id),
     KEY idx_status (status),
     CONSTRAINT fk_answers_submission FOREIGN KEY (submission_id) REFERENCES test_submissions (id) ON DELETE CASCADE
+  ) ${OPTIONS}`,
+
+  // Lessons a brand promoter finished, so the admin sees their progress
+  `CREATE TABLE IF NOT EXISTS lesson_reads (
+    bp_id CHAR(36) NOT NULL,
+    course_id CHAR(36) NOT NULL,
+    lesson_id VARCHAR(64) NOT NULL,
+    read_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (bp_id, course_id, lesson_id),
+    KEY idx_course (course_id),
+    CONSTRAINT fk_reads_bp FOREIGN KEY (bp_id) REFERENCES bps (id) ON DELETE CASCADE,
+    CONSTRAINT fk_reads_course FOREIGN KEY (course_id) REFERENCES courses (id) ON DELETE CASCADE
   ) ${OPTIONS}`,
 ];

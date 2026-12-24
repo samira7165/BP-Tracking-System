@@ -1,7 +1,10 @@
 import { BadRequestException, ConflictException, ForbiddenException, HttpException, HttpStatus, Injectable, Logger, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { createHash, createHmac, randomUUID, timingSafeEqual } from 'crypto';
+import { unlink, writeFile } from 'fs/promises';
+import { join } from 'path';
+import { ensureDirs, PHOTO_DIR } from '../common/paths';
 import { isDistrictOf } from '../tests/regions';
-import { Bp, BP_STATUSES, BpStatus } from './bp.types';
+import { Bp, BpProfile, BP_STATUSES, BpStatus } from './bp.types';
 import { BpsStore, BpWithHash } from './bps.store';
 import { checkPassword, hashPassword, temporaryPassword } from './password';
 import { normalisePhone } from './phone';
@@ -14,6 +17,7 @@ const MAX_WRONG = 8;
 const BREAK_MS = 15 * 60 * 1000;
 /** Not a number anyone can sign up with, so it is never a real person's account. */
 const TEST_PHONE = '01000000000';
+export const PHOTO_MAX_MB = 5;
 
 /** Brand promoters' accounts: they sign up, an admin approves, then they can sign in. */
 @Injectable()
@@ -122,6 +126,56 @@ export class BpsService {
     this.wrong.set(phone, { count: (this.wrong.get(phone)?.count ?? 0) + 1, until: Date.now() + BREAK_MS });
   }
 
+  // ---------- profile ----------
+  /** The BP's own details: email, date of birth, address, education and a short bio. All optional. */
+  async updateProfile(id: string, body: Record<string, unknown>): Promise<Bp> {
+    const text = (key: string, max: number, label: string) => {
+      const v = body[key] == null ? '' : String(body[key]).trim();
+      if (v.length > max) throw new BadRequestException(`${label} can be at most ${max} characters.`);
+      return v || undefined;
+    };
+    const p: BpProfile = {
+      email: text('email', 120, 'Email')?.toLowerCase(),
+      birthDate: text('birthDate', 10, 'Date of birth'),
+      address: text('address', 300, 'Address'),
+      education: text('education', 200, 'Education'),
+      bio: text('bio', 1000, 'About you'),
+    };
+    if (p.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p.email)) throw new BadRequestException('Enter an email address like name@example.com.');
+    if (p.birthDate && !realBirthDate(p.birthDate)) throw new BadRequestException('Enter your real date of birth.');
+    await this.get(id);
+    await this.store.setProfile(id, p);
+    return this.get(id);
+  }
+
+  /** A JPEG, PNG or WebP picture. The old one is deleted. */
+  async setPhoto(id: string, file: Express.Multer.File | undefined): Promise<Bp> {
+    if (!file?.buffer?.length) throw new BadRequestException('Choose a picture first.');
+    if (file.size > PHOTO_MAX_MB * 1024 * 1024) throw new BadRequestException(`The picture is too big. The limit is ${PHOTO_MAX_MB} MB.`);
+    const ext = imageType(file.buffer);
+    if (!ext) throw new BadRequestException('Choose a JPG, PNG or WebP picture.');
+    const old = (await this.get(id)).photo;
+    const name = `${randomUUID()}.${ext}`;
+    ensureDirs();
+    await writeFile(join(PHOTO_DIR, name), file.buffer);
+    await this.store.setPhoto(id, name);
+    if (old) await unlink(join(PHOTO_DIR, old)).catch(() => undefined);
+    return this.get(id);
+  }
+
+  async removePhoto(id: string): Promise<Bp> {
+    const old = (await this.get(id)).photo;
+    await this.store.setPhoto(id, null);
+    if (old) await unlink(join(PHOTO_DIR, old)).catch(() => undefined);
+    return this.get(id);
+  }
+
+  async photoFile(id: string) {
+    const { photo } = await this.get(id);
+    if (!photo) throw new NotFoundException('No profile picture.');
+    return { path: join(PHOTO_DIR, photo), mime: `image/${photo.split('.').pop() === 'jpg' ? 'jpeg' : photo.split('.').pop()}` };
+  }
+
   // ---------- admin ----------
   list() {
     return this.store.list();
@@ -151,8 +205,9 @@ export class BpsService {
 
   /** Removes the account. Recordings and exam results stay, under the name. */
   async remove(id: string) {
-    await this.get(id);
+    const { photo } = await this.get(id);
     await this.store.remove(id);
+    if (photo) await unlink(join(PHOTO_DIR, photo)).catch(() => undefined);
   }
 }
 
@@ -163,6 +218,23 @@ const sign = (bp: BpWithHash, expires: string) => createHmac('sha256', `bp-sessi
 const sameText = (a: string, b: string) => timingSafeEqual(createHash('sha256').update(a).digest(), createHash('sha256').update(b).digest());
 
 const withoutHash = ({ passwordHash: _hash, ...bp }: BpWithHash): Bp => bp;
+
+/** A real day, and an age between 14 and 100. */
+function realBirthDate(v: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const d = new Date(`${v}T00:00:00Z`);
+  if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== v) return false;
+  const age = (Date.now() - d.getTime()) / (365.25 * 864e5);
+  return age >= 14 && age <= 100;
+}
+
+/** From the first bytes, not the name the phone gave it. */
+function imageType(b: Buffer): 'jpg' | 'png' | 'webp' | undefined {
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'jpg';
+  if (b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'png';
+  if (b.subarray(0, 4).toString('latin1') === 'RIFF' && b.subarray(8, 12).toString('latin1') === 'WEBP') return 'webp';
+  return undefined;
+}
 
 function phoneOrFail(value: unknown): string {
   const phone = normalisePhone(value);

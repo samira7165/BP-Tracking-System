@@ -14,10 +14,12 @@ export const ANSWER_DIR = join(UPLOADS_DIR, 'answers');
 /** Reference scripts (PDF) brand promoters read for a test */
 export const STUDY_DIR = join(UPLOADS_DIR, 'study');
 export const FRAME_DIR = join(UPLOADS_DIR, 'frames');
+/** Brand promoters' profile pictures */
+export const PHOTO_DIR = join(UPLOADS_DIR, 'photos');
 export const DATA_DIR = join(STORAGE_DIR, 'data');
 
 export function ensureDirs() {
-  for (const dir of [UPLOADS_DIR, AUDIO_DIR, SNAPSHOT_DIR, LESSON_DIR, EXAM_DIR, ANSWER_DIR, STUDY_DIR, FRAME_DIR, DATA_DIR]) {
+  for (const dir of [UPLOADS_DIR, AUDIO_DIR, SNAPSHOT_DIR, LESSON_DIR, EXAM_DIR, ANSWER_DIR, STUDY_DIR, FRAME_DIR, PHOTO_DIR, DATA_DIR]) {
     mkdirSync(dir, { recursive: true });
   }
 }

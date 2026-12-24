@@ -200,7 +200,9 @@ export class CoursesService {
   async forLearner(id: string, bp?: Bp) {
     const c = await this.get(id);
     if (!c.active || !canSee(c.audience, bp)) throw new NotFoundException('This course is not available.');
+    const read = bp ? await this.store.lessonsRead(bp.id, c.id) : [];
     return {
+      read: read.filter((l) => c.lessons.some((x) => x.id === l)),
       id: c.id,
       title: c.title,
       description: c.description,
@@ -217,6 +219,15 @@ export class CoursesService {
       quiz: c.quiz.map((q) => ({ question: q.question, options: q.options })),
       exam: c.exam.enabled ? { task: c.exam.task, points: c.exam.points, passMark: c.exam.passMark, showResults: c.exam.showResults } : undefined,
     };
+  }
+
+  /** The BP finished a lesson. Kept on the server so the admin sees their progress. An admin previewing saves nothing. */
+  async markRead(id: string, lessonId: string, bp?: Bp) {
+    const c = await this.get(id);
+    if (!c.active || !canSee(c.audience, bp)) throw new NotFoundException('This course is not available.');
+    if (!c.lessons.some((l) => l.id === lessonId)) throw new NotFoundException('This lesson does not exist (any more).');
+    if (bp) await this.store.markRead(bp.id, c.id, lessonId);
+    return { ok: true };
   }
 
   /** Marks a quiz on the server, saves the result and says which answers were right. */

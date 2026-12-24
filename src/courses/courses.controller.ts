@@ -43,6 +43,13 @@ export class CoursesController {
     res.sendFile(v.path, (e) => e && !res.headersSent && res.sendStatus(404));
   }
 
+  /** The BP finished this lesson. */
+  @Post(':id/lessons/:lessonId/read')
+  @HttpCode(200)
+  read(@Param('id') id: string, @Param('lessonId') lessonId: string, @CurrentBp() bp: Bp | undefined) {
+    return this.courses.markRead(id, lessonId, bp);
+  }
+
   @Post(':id/attempts')
   submit(@Param('id') id: string, @Body() body: { bpName?: unknown; answers?: unknown }, @CurrentBp() bp: Bp | undefined) {
     return this.courses.submit(id, bp?.name ?? body?.bpName, body?.answers, bp?.id, bp);

@@ -24,6 +24,14 @@ const bpReady = (async () => {
   return new Promise(() => undefined);
 })();
 
+/** The profile picture in the round avatar, or the initials. */
+function showPhoto(bp) {
+  const el = $('bp-avatar');
+  if (!el) return;
+  const initials = bp.name.split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() || '').join('');
+  el.innerHTML = bp.photo ? `<img src="/api/bp/me/photo?v=${encodeURIComponent(bp.photo)}" alt="" />` : esc(initials);
+}
+
 function showAccount(bp) {
   const initials = bp.name.split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() || '').join('');
   const button = document.createElement('button');
@@ -31,7 +39,7 @@ function showAccount(bp) {
   button.className = 'bp-who';
   button.id = 'who';
   button.setAttribute('aria-label', `${bp.name}. Your account`);
-  button.innerHTML = `<span class="bp-who-text"><b>${esc(bp.name)}</b><small>${bp.preview ? 'Signed in as admin' : esc(bp.district)}</small></span><span class="bp-avatar" aria-hidden="true">${esc(initials)}</span>`;
+  button.innerHTML = `<span class="bp-who-text"><b>${esc(bp.name)}</b><small>${bp.preview ? 'Signed in as admin' : esc(bp.district)}</small></span><span class="bp-avatar" id="bp-avatar" aria-hidden="true">${esc(initials)}</span>`;
   document.querySelector('header').append(button);
 
   const dialog = document.createElement('dialog');
@@ -39,8 +47,9 @@ function showAccount(bp) {
   dialog.setAttribute('aria-labelledby', 'account-title');
   dialog.innerHTML = `<h2 id="account-title">${esc(bp.name)}</h2>
     <p>${bp.preview ? 'You are looking at this page as an admin. Brand promoters see their own name here.' : `${esc(bp.phone)}<br />${esc(bp.district)}, ${esc(bp.division)}`}</p>
-    <div class="confirm-foot"><button type="button" class="btn" id="account-close">Close</button>${bp.preview ? '<a class="btn btn-ink" href="/admin">Back to admin</a>' : '<button type="button" class="btn btn-ink" id="account-signout">Sign out</button>'}</div>`;
+    <div class="confirm-foot"><button type="button" class="btn" id="account-close">Close</button>${bp.preview ? '' : '<a class="btn" href="/profile">My profile</a>'}${bp.preview ? '<a class="btn btn-ink" href="/admin">Back to admin</a>' : '<button type="button" class="btn btn-ink" id="account-signout">Sign out</button>'}</div>`;
   document.body.append(dialog);
+  showPhoto(bp);
   button.onclick = () => dialog.showModal();
   $('account-close').onclick = () => dialog.close();
   if ($('account-signout')) {

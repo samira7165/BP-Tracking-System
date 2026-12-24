@@ -54,6 +54,8 @@ async function route() {
       const [c, tests] = await Promise.all([getJson(`${COURSES}/${id}`), getJson(`/api/tests?courseId=${id}`).catch(() => [])]);
       course = c;
       course.tests = tests;
+      // Lessons finished on another phone
+      if (c.read?.length) updateCourseProgress(c.id, (p) => ({ done: [...new Set([...p.done, ...c.read])] }));
     }
   } catch (e) {
     course = null;
@@ -215,6 +217,8 @@ function showLesson(index) {
   $('btn-prev').onclick = () => (location.hash = `${course.id}/${course.lessons[index - 1].id}`);
   $('btn-next').onclick = () => {
     updateCourseProgress(course.id, (p) => ({ done: [...new Set([...p.done, lesson.id])] }));
+    // Also on the server, so the trainer sees it and it follows the BP to another phone
+    fetch(`${COURSES}/${course.id}/lessons/${encodeURIComponent(lesson.id)}/read`, { method: 'POST' }).catch(() => undefined);
     if (!last) location.hash = `${course.id}/${course.lessons[index + 1].id}`;
     else if (course.quiz.length) location.hash = `${course.id}/quiz`;
     else if (course.exam) location.hash = `${course.id}/exam`;

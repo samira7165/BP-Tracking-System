@@ -11,6 +11,15 @@ export class CoursesStore {
   constructor(private readonly db: DatabaseService) {}
 
   /** Newest first. */
+  /** Lessons of this course the BP finished. */
+  async lessonsRead(bpId: string, courseId: string): Promise<string[]> {
+    return (await this.db.query('SELECT lesson_id FROM lesson_reads WHERE bp_id = ? AND course_id = ?', [bpId, courseId])).map((r) => r.lesson_id as string);
+  }
+
+  async markRead(bpId: string, courseId: string, lessonId: string) {
+    await this.db.query('INSERT IGNORE INTO lesson_reads (bp_id, course_id, lesson_id) VALUES (?, ?, ?)', [bpId, courseId, lessonId]);
+  }
+
   async all(): Promise<Course[]> {
     return (await this.db.query('SELECT * FROM courses ORDER BY created_at DESC, id')).map(toCourse);
   }

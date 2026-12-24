@@ -126,11 +126,11 @@ function route() {
                 : section === 'review'
                   ? 'review'
                   : section === 'promoters'
-                    ? 'promoters'
+                    ? id ? 'promoter' : 'promoters'
                     : section === 'events'
                       ? id ? 'event' : 'events'
                       : 'stats';
-  for (const v of ['recordings', 'recording', 'courses', 'course', 'exam', 'settings', 'stats', 'tests', 'test', 'submission', 'review', 'promoters', 'events', 'event']) $('view-' + v).classList.toggle('hidden', v !== view);
+  for (const v of ['recordings', 'recording', 'courses', 'course', 'exam', 'settings', 'stats', 'tests', 'test', 'submission', 'review', 'promoters', 'promoter', 'events', 'event']) $('view-' + v).classList.toggle('hidden', v !== view);
   if (view === 'courses') showCourses();
   if (view === 'course') openCourse(id);
   if (view === 'exam') openExam(id, subId);
@@ -140,6 +140,7 @@ function route() {
   if (view === 'event') openEvent(id);
   if (view === 'promoters') showPromoters();
   else loadBps().catch(() => undefined); // the number waiting for approval
+  if (view === 'promoter') openPromoter(id);
   document.querySelectorAll('.side nav a').forEach((a) => {
     if (view === a.dataset.view || view + 's' === a.dataset.view || (view === 'exam' && a.dataset.view === 'courses') || (view === 'submission' && a.dataset.view === 'tests')) { a.setAttribute('aria-current', 'page'); a.parentElement.scrollTo({ left: a.offsetLeft - a.parentElement.offsetLeft - 48 }); }
     else a.removeAttribute('aria-current');

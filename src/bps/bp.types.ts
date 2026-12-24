@@ -13,4 +13,16 @@ export interface Bp {
   status: BpStatus;
   createdAt: string;
   lastLoginAt?: string;
+  // Profile, filled in by the BP
+  email?: string;
+  /** YYYY-MM-DD */
+  birthDate?: string;
+  address?: string;
+  education?: string;
+  bio?: string;
+  /** Profile picture: file name in uploads/photos. Changes with each new picture. */
+  photo?: string;
 }
+
+/** What a BP can change on their profile. */
+export type BpProfile = Pick<Bp, 'email' | 'birthDate' | 'address' | 'education' | 'bio'>;
