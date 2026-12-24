@@ -27,7 +27,9 @@ async function openPromoter(id) {
     return;
   }
   if (promoterId !== id || location.hash !== `#promoters/${id}`) return; // moved on meanwhile
+  hideTip();
   el.innerHTML = promoterHtml(p);
+  drawPromoterCharts(p);
 }
 
 function promoterHtml(p) {
@@ -66,7 +68,9 @@ function promoterHtml(p) {
       ${tile('Exams passed', `${s.examsPassed} / ${s.exams}`, s.exams ? `${pct(s.examAverage)} average score` : 'No marked exams yet')}
       ${tile('Recordings', s.recordings, s.recordingAverage !== undefined ? `${s.recordingAverage} average score` : '')}
       ${tile('Event tasks done', `${s.tasksDone} / ${s.events}`)}
+      ${activityTiles(p.activity)}
     </dl>
+    ${chartsPanels(p)}
     ${coursesPanel(p.courses)}
     ${examsPanel(p.exams, p.spokenExams)}
     ${recordingsPanel(p.recordings)}

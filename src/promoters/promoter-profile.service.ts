@@ -33,7 +33,7 @@ export class PromoterProfileService {
          FROM test_submissions s LEFT JOIN tests t ON t.id = s.test_id WHERE s.bp_id = ? ORDER BY s.created_at DESC, s.id LIMIT 1000`),
       q('SELECT course_id, percent, passed FROM course_attempts WHERE bp_id = ?'),
       q('SELECT id, course_id, course_title, status, score, passed, created_at FROM exam_attempts WHERE bp_id = ? ORDER BY created_at DESC, id LIMIT 500'),
-      q('SELECT course_id, lesson_id FROM lesson_reads WHERE bp_id = ?'),
+      q('SELECT course_id, lesson_id, read_at FROM lesson_reads WHERE bp_id = ?'),
       q(`SELECT r.id, r.script_title, r.event_id, e.title AS event_title, r.purpose, r.media, r.duration_sec, r.status, r.verdict, r.overall_score, r.appearance_score, r.needs_retake, r.created_at
          FROM recordings r LEFT JOIN events e ON e.id = r.event_id WHERE r.bp_id = ? ORDER BY r.created_at DESC, r.id LIMIT 1000`),
       this.events.mine(bp),
@@ -116,6 +116,15 @@ export class PromoterProfileService {
 
     const spokenExams = spokenRows.map((r) => ({ id: r.id as string, courseId: r.course_id as string, title: r.course_title as string, status: r.status as string, score: num(r.score), passed: r.passed == null ? undefined : !!r.passed, createdAt: iso(r.created_at)! }));
 
+    // Everything they did, with when: for the activity charts
+    const activity = [
+      ...recordings.map((r) => ({ at: r.createdAt, kind: 'recording' })),
+      ...subs.map((s) => ({ at: s.submittedAt || s.createdAt, kind: 'exam' })),
+      ...spokenExams.map((e) => ({ at: e.createdAt, kind: 'exam' })),
+      ...readRows.map((r) => ({ at: iso(r.read_at), kind: 'lesson' })),
+      ...events.flatMap((e) => [e.task.checkedInAt, e.task.startedAt, e.task.doneAt].map((at) => ({ at, kind: 'task' }))),
+    ].filter((a): a is { at: string; kind: string } => !!a.at);
+
     const counted = subs.filter((s) => s.kind !== 'practice' && s.status === 'done');
     const scored = recordings.filter((r) => r.status === 'done' && r.score != null);
     const avg = (list: number[]) => (list.length ? Math.round(list.reduce((a, b) => a + b, 0) / list.length) : undefined);
@@ -133,6 +142,7 @@ export class PromoterProfileService {
         events: events.length,
         tasksDone: events.filter((e) => e.task.status === 'done').length,
       },
+      activity,
       courses,
       exams: subs,
       spokenExams,
